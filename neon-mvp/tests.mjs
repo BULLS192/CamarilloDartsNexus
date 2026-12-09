@@ -393,3 +393,17 @@ test('cross-organization physical board reservation prevents duplicate assignmen
  assert.equal(validateGlobalChange([l],[changed],other,isDeepStrictEqual),false);
  assert.equal(validateGlobalChange([l],[],[],isDeepStrictEqual),false);
 });
+
+import {US_STATES,stateCode,usCountry,phoneDigits,formatPhone,phoneParts,validateUSLocation} from './us-address.mjs';
+test('US-only location controls include all 50 states and preserve US phone identity',()=>{
+ assert.equal(US_STATES.length,50);assert.equal(new Set(US_STATES.map(x=>x[0])).size,50);
+ assert.equal(stateCode('Texas'),'TX');assert.equal(stateCode(' tx '),'TX');assert.equal(stateCode('Ontario'),'');
+ assert.ok(usCountry('US'));assert.ok(!usCountry('CA'));
+ assert.equal(phoneDigits('+1 (832) 555-0123'),'8325550123');
+ assert.equal(phoneDigits('8325550123'),'8325550123');assert.equal(phoneDigits('832-555-0123 ext 4'),null);
+ assert.equal(formatPhone('8325550123'),'+1 (832) 555-0123');assert.deepEqual(phoneParts('8325550123'),['832','5550123']);
+ const l={...venue(),country:'USA',state:'TX',postal:'77084',phone:'8325550123'};assert.ok(validateUSLocation(l));
+ assert.ok(validateUSLocation({...l,phone:'',postal:''}));assert.equal(validateUSLocation({...l,country:'Canada'}),false);
+ assert.equal(validateUSLocation({...l,state:'ON'}),false);assert.equal(validateUSLocation({...l,postal:'ABCDE'}),false);
+ assert.equal(validateGlobalChange([],[l],[],isDeepStrictEqual),true);assert.equal(validateGlobalChange([],[{...l,country:'Canada'}],[],isDeepStrictEqual),false);
+});

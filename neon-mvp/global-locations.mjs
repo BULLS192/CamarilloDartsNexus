@@ -1,3 +1,4 @@
+import {validateUSLocation} from './us-address.mjs';
 import {validateLocations,boardKey} from './locations.mjs';
 import {blankWorkspace} from './access.mjs';
 const norm=x=>String(x??'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -23,6 +24,7 @@ export function validateGlobalChange(previous,next,bookings,same){
  if(previous.some(l=>!byId.has(l.id)))return false;
  const old=new Map(previous.map(l=>[l.id,l]));
  for(const l of next){
+  if(!old.has(l.id)||['country','state','postal','phone'].some(k=>old.get(l.id)[k]!==l[k])){if(!validateUSLocation(l))return false;}
   const key=physicalKey(l);if(key&&(!old.has(l.id)||physicalKey(old.get(l.id))!==key)&&next.some(x=>x.id!==l.id&&physicalKey(x)===key))return false;
  }
  for(const b of bookings){
