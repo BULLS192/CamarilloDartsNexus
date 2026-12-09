@@ -197,3 +197,14 @@ test('thrower rotates deterministically with recorded visits',()=>{
  const op=(action,input)=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});
  op('start',{lineup:[[[0,1],[0,1]]]});const first=nextThrower(e,m,0);op('visit',{total:60,used:3});op('visit',{total:0,used:3});assert.notEqual(nextThrower(e,m,0),first);op('visit',{total:60,used:3});assert.equal(playerStatistics(e,m).filter(x=>x.side===0).length,2);assert.ok(validateWorkspace(w,'SCD'));
 });
+
+import {validMajorGroup,validMajorChild,validateMajorEvents,validateMajorTransition,majorSummary} from './major.mjs';
+test('major event scopes child tournaments, dates and location',()=>{
+ const e=mk(4,'single'),w=workspace(e),g={id:'blue',name:'Bluebonnet test',startDate:'2027-04-01',endDate:'2027-04-30',locationId:null,notes:''};
+ w.majorEvents=[g];Object.assign(e,{kind:'major',majorId:g.id,date:'2027-04-15'});
+ assert.ok(validMajorGroup(g,w));assert.ok(validMajorChild(e,w));assert.ok(validateMajorEvents(w));assert.ok(validateWorkspace(w,'SCD'));
+ e.date='2027-05-01';assert.equal(validateMajorEvents(w),false);e.date='2027-04-15';
+ e.majorId='foreign';assert.equal(validateMajorEvents(w),false);e.majorId=g.id;
+ const n=structuredClone(w);n.majorEvents[0].name='Other';assert.equal(validateMajorTransition(w,n,isDeepStrictEqual),false);
+ finishAll(e);const q=majorSummary(w,g.id);assert.equal(q.children.length,1);assert.equal(q.completed,3);assert.equal(q.entries,4);
+});
