@@ -212,3 +212,17 @@ test('major event scopes child tournaments, dates and location',()=>{
 test('directory references survive blind draws and reject changed player reference at launch',()=>{
  const d=draft('blind');d.registrations.forEach((r,i)=>{r.checked=true;r.paid=true;r.playerRef='legacy:P'+i});const e=mk(3,'single');const {registrations,launchedEventId,id,...c}=d;Object.assign(e,c,{draftId:d.id});let n=0;e.entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,()=>String(++n),x=>[...x]);e.matches=buildBracket(e.entries.map(x=>x.id),e.format);settle(e);d.launchedEventId=e.id;const w={...workspace(e),drafts:[d],templates:[]};assert.ok(validateWorkspace(w,'SCD'));const wrong=structuredClone(w);wrong.events[0].entries[0].memberRefs[0]='legacy:other';assert.equal(validateWorkspace(wrong,'SCD'),false);
 });
+
+import {accessPolicy,canManageMode,projectWorkspace,mergeWorkspace,viewerEvent} from './access.mjs';
+test('roles restrict director scope and deny viewer writes',()=>{
+ assert.equal(accessPolicy(['owner']).manager,true);assert.equal(accessPolicy(['admin']).manager,true);
+ const d=accessPolicy(['tournament_director']);assert.equal(canManageMode(d,'Tournament'),true);assert.equal(canManageMode(d,'League'),false);
+ for(const role of ['captain','player','member'])assert.equal(accessPolicy([role]).readOnly,true);
+ const a=mk(2,'single'),b=mk(2,'single','SCD','League');b.id='league';
+ const w={...workspace(a),events:[a,b],locations:[{...venue(),contactName:'private contact',email:'private@example.invalid',phone:'private',notes:'private'}],drafts:[],templates:[]};
+ const visible=projectWorkspace(w,'SCD',d);assert.equal(visible.events.length,1);assert.equal(visible.locations[0].email,'');assert.throws(()=>mergeWorkspace(w,{...visible,events:[a,b]},'SCD',d,isDeepStrictEqual));assert.throws(()=>mergeWorkspace(w,{...visible,locations:[]},'SCD',d,isDeepStrictEqual));const merged=mergeWorkspace(w,visible,'SCD',d,isDeepStrictEqual);assert.equal(merged.events.length,2);assert.equal(merged.locations[0].email,'private@example.invalid');
+ assert.throws(()=>mergeWorkspace(w,w,'SCD',accessPolicy(['player']),isDeepStrictEqual));
+});
+test('viewer projection excludes registration, payments, contact details and raw history',()=>{
+ const e=mk(2,'single');finishAll(e);const w={...workspace(e),drafts:[{secret:'registration'}],locations:[{email:'private'}]};const v=projectWorkspace(w,'SCD',accessPolicy(['member']));assert.equal(v.drafts,undefined);assert.equal(v.locations,undefined);assert.equal(v.events[0].fee,undefined);assert.equal(v.events[0].matches[0].game,undefined);assert.ok(v.events[0].matches[0].result);assert.equal(viewerEvent(e).paid,undefined);
+});
