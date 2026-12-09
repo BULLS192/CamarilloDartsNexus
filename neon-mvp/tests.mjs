@@ -140,3 +140,16 @@ test('active assignment prevents changing location inventory; contact edits rema
 test('invalid contact and duplicate board labels rejected',()=>{
  const l=venue();l.email='bad';assert.equal(validateLocations([l]),false);l.email='';l.boards[1].label=l.boards[0].label;assert.equal(validateLocations([l]),false);
 });
+
+import {rosterFromText,selectRegistrations,makeEntries,validateDirector} from './director.mjs';
+const draft=(draw='singles')=>({id:'d',name:'Weekly',mode:'Tournament',kind:'weekly',draw,seeding:'seeded',equipment:'Steel tip',format:'single',fee:1000,added:0,deduction:0,matchPlan:[rules],venue:'',date:'',series:'',division:'',locationId:null,registrations:rosterFromText('A\nB\nC\nD\nE\nF',draw,'Tournament'),launchedEventId:null});
+test('registration check-in and fee gate, including paid no-shows',()=>{
+ const d=draft();assert.throws(()=>selectRegistrations(d));d.registrations.forEach(r=>r.checked=true);assert.throws(()=>selectRegistrations(d));d.registrations.forEach(r=>r.paid=true);assert.equal(selectRegistrations(d).length,6);d.registrations[0].checked=false;assert.throws(()=>selectRegistrations(d));
+});
+test('blind doubles/triples use each registered player exactly once',()=>{
+ for(const draw of ['blind','blind3']){const d=draft(draw);d.registrations.forEach(r=>{r.checked=true;r.paid=true});let n=0;const entries=makeEntries(selectRegistrations(d),draw,'seeded',()=>String(++n),x=>[...x]);assert.equal(entries.length,draw==='blind'?3:2);assert.equal(new Set(entries.flatMap(e=>e.members)).size,6);}
+ assert.throws(()=>rosterFromText('A\na','singles','Tournament'));
+});
+test('launch validates receipt roster and locks recorded registration after draw',()=>{
+ const d=draft();d.registrations.forEach(r=>{r.checked=true;r.paid=true});const e=mk(6,'single');const {registrations,launchedEventId,id,...c}=d;Object.assign(e,c,{draftId:d.id});e.entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,(()=>{let n=0;return()=>String(++n)})());e.matches=buildBracket(e.entries.map(x=>x.id),e.format);settle(e);d.launchedEventId=e.id;const w={...workspace(e),drafts:[d],templates:[]};assert.ok(validateWorkspace(w,'SCD'));const altered=structuredClone(w);altered.drafts[0].registrations[0].paid=false;assert.equal(validateWorkspace(altered,'SCD'),false);assert.equal(validateTransition(w,altered),false);
+});
