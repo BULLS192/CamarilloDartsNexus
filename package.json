@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check public/access-lab.js && node --check public/organization-os.js && node --check public/league-builder.js && node --check public/league-operations.js && node --check public/tournament-director.js && node --check src/bullshooter.js && node --check src/sheets.js && node --check src/tournament-brackets.js && node --check src/event-intelligence.js && node --check src/league-scheduler.js && node --check src/league-standings.js && node --check scripts/facebook-login.mjs && node --check scripts/event-intelligence-capture.mjs && node tests/handicap.test.js && node tests/platform.test.js && node tests/rbac-v120.test.js && node tests/event-intelligence.test.js && node tests/league-scheduler.test.js && node tests/league-standings.test.js && node tests/league-operations.test.js",
+    "check": "node --check server.js && node --check public/access-lab.js && node --check public/organization-os.js && node --check public/league-builder.js && node --check public/league-operations.js && node --check public/tournament-director.js && node --check src/bullshooter.js && node --check src/sheets.js && node --check src/tournament-brackets.js && node --check src/event-intelligence.js && node --check src/league-scheduler.js && node --check src/league-standings.js && node --check scripts/facebook-login.mjs && node --check scripts/event-intelligence-capture.mjs && node tests/handicap.test.js && node tests/platform.test.js && node tests/rbac-v120.test.js && node tests/event-intelligence.test.js && node tests/league-scheduler.test.js && node tests/league-standings.test.js && node tests/league-operations.test.js && node tests/match-center-policy.test.js",
     "test:rbac": "node tests/rbac-v120.test.js",
     "test:event-intelligence": "node tests/event-intelligence.test.js",
     "test:league": "node tests/league-scheduler.test.js && node tests/league-standings.test.js && node tests/league-operations.test.js",
@@ -17,10 +17,13 @@
     "intel:capture": "node scripts/event-intelligence-capture.mjs",
     "intel:ingest": "node scripts/event-intelligence-ingest.mjs ingest-file",
     "intel:events": "node scripts/event-intelligence-ingest.mjs list-events",
-    "provision:test-users": "node scripts/provision-nexus-test-users.mjs"
+    "provision:test-users": "node scripts/provision-nexus-test-users.mjs",
+    "test:match-center": "node tests/match-center-policy.test.js"
   },
   "dependencies": {
     "playwright": "^1.55.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
