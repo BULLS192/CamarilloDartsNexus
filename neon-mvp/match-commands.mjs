@@ -1,0 +1,46 @@
+import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize} from './engine.mjs';
+import {boardPool,boardKey} from './locations.mjs';
+const fail=m=>{throw Error(m)};
+export function commandVersion(m){return m.commandVersion??0}
+export function applyMatchCommand(state,c){
+ const e=state.events.find(e=>e.id===c.eventId),m=e?.matches.find(m=>m.id===c.matchId);
+ if(!e||!m)fail('Match not found.');
+ if(!Number.isSafeInteger(c.expectedVersion)||c.expectedVersion!==commandVersion(m))fail('Match changed on another device. Reload before scoring.');
+ if(!ready(e,m))fail('Match not ready or already finalized.');
+ const assigned=state.events.flatMap(e=>e.matches.filter(m=>m.board&&!m.result).map(m=>({e,m}))).filter(x=>x.e.id!==e.id||x.m.id!==m.id);
+ function assign(){
+  if(m.board)return;
+  const people=new Set(entrants(e,m).flatMap(id=>entry(e,id)?.members||[]).map(x=>x.trim().toLowerCase()));
+  if(assigned.some(x=>entrants(x.e,x.m).flatMap(id=>entry(x.e,id)?.members||[]).some(p=>people.has(p.trim().toLowerCase()))))fail('Participant already assigned to another board.');
+  const used=new Set(assigned.map(x=>boardKey(x.e,x.m.board)));
+  const available=boardPool(state,e).find(b=>!used.has(boardKey(e,b.id)));
+  if(!available)fail('No compatible board available.');m.board=available.id;
+ }
+ let message='';
+ switch(c.action){
+  case 'assign':assign();message='Board assigned.';break;
+  case 'release':delete m.board;message='Board released.';break;
+  case 'start':assign();startMatch(e,m);message='Match ready.';break;
+  case 'visit':{
+   if(!m.game||!m.board)fail('Assign and start the match first.');
+   const r=addVisit(m.game,c.input);message=r.bust?'Bust — original score restored':r.won?'Leg won!':'Visit recorded';break;
+  }
+  case 'undo':if(!m.game||!m.board||!m.game.history.length)fail('No visit to undo.');undoVisit(m.game);message='Visit undone.';break;
+  case 'confirm':if(!m.game||!m.board)fail('Assign and start the match first.');message=finalize(e,m)===false?'Set confirmed. Next set ready.':'Result confirmed.';break;
+  default:fail('Unsupported match command.');
+ }
+ m.commandVersion=commandVersion(m)+1;
+ return {message,finished:Boolean(m.result),matchVersion:m.commandVersion};
+}
+export function sameMatchState(a,b,same){
+ return ['board','game','result','completedGames','commandVersion'].every(k=>same(a[k],b[k]));
+}
+export function validateSnapshotMatchChanges(previous,next,same){
+ if(!previous)return next.events.every(e=>e.matches.every(m=>!m.board&&!m.game&&!m.completedGames&&!m.commandVersion&&(!m.result||m.result.bye||m.result.skip)));
+ for(const e of next.events){
+  const old=previous.events.find(x=>x.id===e.id);
+  if(!old){if(e.matches.some(m=>m.board||m.game||m.completedGames||m.commandVersion||(m.result&&!m.result.bye&&!m.result.skip)))return false;continue;}
+  if(e.matches.length!==old.matches.length||e.matches.some((m,i)=>!sameMatchState(old.matches[i],m,same)))return false;
+ }
+ return true;
+}
