@@ -30,7 +30,19 @@ async function identity(req){
   if(!orgs.length)throw error(403,'NEXUS MVP currently requires an existing organization Owner assignment');
   return {person,orgs};
 }
+const publicOrigin='https://nexus.omnidite.com';
 const server=http.createServer(async(req,res)=>{
+  const origin=req.headers.origin;
+  if(origin===publicOrigin){
+    res.setHeader('Access-Control-Allow-Origin',publicOrigin);
+    res.setHeader('Vary','Origin');
+    res.setHeader('Access-Control-Allow-Methods','GET, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age','600');
+  }
+  if(req.method==='OPTIONS'){
+    res.writeHead(origin===publicOrigin?204:403);return res.end();
+  }
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
