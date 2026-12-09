@@ -19,3 +19,6 @@ v0.21 adds a browser-local synthetic simulation runner. It does not create an or
 
 ## Tournament operations v0.25
 Full-entry withdrawal is available in ready, unstarted matches and removes the entire entry from remaining rounds. It does not alter confirmed scoring or prescribe fee refunds or payout eligibility. Mid-match concessions and withdrawal while awaiting an opponent require a further workflow. Director summary and source labels are implemented; browser acceptance remains deferred.
+
+## Revised scope — 9 Dec 2026
+v0.27 external EDC/BullShooter identity work and v0.28 rating methodology explicitly deferred by Kevin; exclude both from V1.0 gates. Preserve existing source statistics. v0.29 adds an optional read-only visual bracket layout, selectable match nodes, cross-stage references and retained original match-card controls. Automated layout checks cover 2–128 entries; browser usability remains unverified. Continue v0.30 director controls, v0.31 internal performance analytics, v0.32 calendar, v0.33 recovery, v0.34 permissions, then operational acceptance.

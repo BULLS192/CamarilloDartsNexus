@@ -478,3 +478,14 @@ test('TOC manual reconciliation requires exact IDs and explicit confirmation, pr
  const out=mergeTocEvidence(rows,[{player_id:'P1',toc_id:'T1',source:'legacy_confirmed',ppd:25},{player_id:'P2',toc_id:'T2',source:'manual_confirmed',ppd:23,mpr:2.3}]);
  assert.equal(out[0].toc_ppd,20);assert.equal(out[0].edc_ppd,21);assert.equal(out[1].toc_ppd,23);assert.equal(out[2].toc_id,undefined);assert.equal(rows[1].toc_ppd,null);
 });
+
+import {bracketLayout,bracketStatus} from './bracket-layout.mjs';
+test('visual bracket layout preserves every node and all dependency feeds, including reset and byes',()=>{
+ for(const format of ['single','double'])for(const n of [2,3,5,8,16,32,64,128]){
+ const e=mk(n,format),before=structuredClone(e),groups=bracketLayout(e.matches),nodes=groups.flatMap(g=>g.nodes),links=groups.flatMap(g=>[...g.edges,...g.external]);
+ assert.equal(nodes.length,e.matches.length);assert.equal(new Set(nodes.map(x=>x.id)).size,nodes.length);
+ for(const m of e.matches)for(const s of [m.a,m.b])if(s&&s.kind!=='entry')assert.ok(links.some(x=>x.from===s.id&&x.to===m.id&&x.kind===s.kind));
+ for(const g of groups)for(const a of g.nodes){assert.ok(a.x>=0&&a.y>=0&&a.x+a.w<=g.width&&a.y+a.h<=g.height);for(const b of g.nodes)if(a.id!==b.id)assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);}
+ assert.deepEqual(e,before);assert.ok(e.matches.some(m=>bracketStatus(e,m,ready)==='ready'));
+ }
+});
