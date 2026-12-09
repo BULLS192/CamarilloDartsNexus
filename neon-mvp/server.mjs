@@ -2,6 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as same} from 'node:util';
+import {accessPolicy,canManageMode,projectWorkspace,mergeWorkspace,viewerEvent} from './access.mjs';
 import {applyMatchCommand,validateSnapshotMatchChanges} from './match-commands.mjs';
 import pg from 'pg';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
@@ -28,8 +29,9 @@ async function identity(req){
     [sub]);
   if(!claim)throw error(403,'Verified account is not linked to an eligible NEXUS identity');
   const {rows:[person]}=await pool.query('SELECT id,nexus_id,display_name FROM nexus_import.nexus_people WHERE id=$1',[claim.person_id]);
-  const {rows:orgs}=await pool.query("SELECT DISTINCT o.id,o.name FROM nexus_import.nexus_organizations o JOIN nexus_import.nexus_organization_memberships m ON m.organization_id=o.id JOIN nexus_import.nexus_membership_roles r ON r.membership_id=m.id WHERE m.person_id=$1 AND m.status='active' AND o.status='active' AND r.role_code='owner' ORDER BY o.name",[person.id]);
-  if(!orgs.length)throw error(403,'NEXUS MVP currently requires an existing organization Owner assignment');
+  const {rows:memberships}=await pool.query("SELECT o.id,o.name,array_agg(DISTINCT r.role_code) AS roles FROM nexus_import.nexus_organizations o JOIN nexus_import.nexus_organization_memberships m ON m.organization_id=o.id JOIN nexus_import.nexus_membership_roles r ON r.membership_id=m.id WHERE m.person_id=$1 AND m.status='active' AND o.status='active' AND r.role_code IN ('owner','admin','tournament_director','league_director','captain','player','member') GROUP BY o.id,o.name ORDER BY o.name",[person.id]);
+  const orgs=memberships.map(o=>({...o,access:accessPolicy(o.roles)}));
+  if(!orgs.length)throw error(403,'No active NEXUS organization membership');
   return {person,orgs};
 }
 async function verifyPlayerRefs(db,org,prior,next){
@@ -74,7 +76,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
     const tocSearch=path.match(/^\/api\/toc\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&tocSearch){
-      const org=user.orgs.find(o=>o.id===tocSearch[1]&&o.name==='Camarillo Darts');
+      const org=user.orgs.find(o=>o.id===tocSearch[1]&&o.name==='Camarillo Darts'&&!o.access.readOnly);
       if(!org)throw error(403,'No access to this archive');
       const params=new URL(req.url,'http://localhost').searchParams,q=(params.get('q')||'').trim().toLowerCase(),page=Number(params.get('page')||0);
       if(q.length<2||q.length>80||!Number.isInteger(page)||page<0||page>200)throw error(400,'Enter a search prefix of 2–80 characters');
@@ -84,7 +86,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const catalogMatch=path.match(/^\/api\/catalog\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&catalogMatch){
-      const org=user.orgs.find(o=>o.id===catalogMatch[1]);
+      const org=user.orgs.find(o=>o.id===catalogMatch[1]&&!o.access.readOnly);
       if(!org)throw error(403,'No access to this organization');
       const [players,venues,competitions,templates]=await Promise.all([
         pool.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND p.is_test=false ORDER BY p.display_name,p.nexus_id",[org.id]),
@@ -98,7 +100,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
     if(req.method==='POST'&&scoreMatch){
-      const org=user.orgs.find(o=>o.id===scoreMatch[1]);
+      const org=user.orgs.find(o=>o.id===scoreMatch[1]&&!o.access.readOnly);
       if(!org)throw error(403,'No access to this organization');
       if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
       const cmd=await body(req);
@@ -109,10 +111,11 @@ const server=http.createServer(async(req,res)=>{
         await db.query('BEGIN');
         const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
         if(!w)throw error(404,'Create a competition first');
+        const event=w.state.events.find(e=>e.id===cmd.eventId);if(!event||!canManageMode(org.access,event.mode))throw error(403,'Competition outside your assigned director role');
         const {rows:[existing]}=await db.query('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations WHERE organization_id=$1 AND operation_id=$2',[org.id,cmd.operationId]);
         if(existing){
           if(existing.actor_id!==user.person.id||existing.request_hash!==requestHash)throw error(409,'Operation ID already used');
-          await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:w.state,...existing.result,duplicate:true});
+          await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:projectWorkspace(w.state,org.name,org.access),...existing.result,duplicate:true});
         }
         let result;try{result=applyMatchCommand(w.state,cmd)}catch(e){throw error(409,e.message)}
         if(!validateWorkspace(w.state,org.name))throw error(422,'Match command failed integrity checks');
@@ -121,7 +124,7 @@ const server=http.createServer(async(req,res)=>{
         const revision=Number(updated.revision);
         await db.query('INSERT INTO nexus_mvp.workspace_audit(organization_id,revision,actor_id,state_sha256) VALUES($1,$2,$3,$4)',[org.id,revision,user.person.id,createHash('sha256').update(state).digest('hex')]);
         await db.query('INSERT INTO nexus_mvp.match_operations(organization_id,operation_id,actor_id,event_id,match_id,action,request_hash,revision,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',[org.id,cmd.operationId,user.person.id,cmd.eventId,cmd.matchId,cmd.action,requestHash,revision,JSON.stringify(result)]);
-        await db.query('COMMIT');return send(res,200,{revision,state:w.state,...result});
+        await db.query('COMMIT');return send(res,200,{revision,state:projectWorkspace(w.state,org.name,org.access),...result});
       }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
     }
     const match=path.match(/^\/api\/workspace\/([0-9a-f-]+)$/i);
@@ -130,22 +133,25 @@ const server=http.createServer(async(req,res)=>{
     if(!org)throw error(403,'No access to this organization');
     if(req.method==='GET'){
       const {rows:[w]}=await pool.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1',[org.id]);
-      return send(res,200,{revision:Number(w?.revision??0),state:w?.state??null});
+      return send(res,200,{revision:Number(w?.revision??0),state:projectWorkspace(w?.state,org.name,org.access)});
     }
     if(req.method!=='PUT')return send(res,405,{error:'Method not allowed'});
+    if(org.access.readOnly)throw error(403,'This membership has read-only competition access');
     if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
     const data=await body(req);
     if(!Number.isSafeInteger(data.revision)||data.revision<0)throw error(400,'Invalid revision');
-    if(!validateWorkspace(data.state,org.name))throw error(400,'Invalid or cross-organization workspace');
-    const state=JSON.stringify(data.state);
+    if(!data.state||data.state.org!==org.name)throw error(400,'Invalid or cross-organization workspace');
     const db=await pool.connect();
     try{
       await db.query('BEGIN');
       const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
-      await verifyPlayerRefs(db,org,prior?.state,data.state);
-      if(!validateSnapshotMatchChanges(prior?.state,data.state,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
-      if(!validateTransition(prior?.state,data.state))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
+      let merged;try{merged=mergeWorkspace(prior?.state,data.state,org.name,org.access,same)}catch(e){throw error(403,e.message)}
+      if(!validateWorkspace(merged,org.name))throw error(400,'Invalid workspace');
+      const state=JSON.stringify(merged);
+      await verifyPlayerRefs(db,org,prior?.state,merged);
+      if(!validateSnapshotMatchChanges(prior?.state,merged,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
+      if(!validateTransition(prior?.state,merged))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
       const result=data.revision===0?
         await db.query('INSERT INTO nexus_mvp.workspaces(organization_id,revision,state,updated_by) VALUES($1,1,$2::jsonb,$3) ON CONFLICT(organization_id) DO NOTHING RETURNING revision::text',[org.id,state,user.person.id]):
         await db.query('UPDATE nexus_mvp.workspaces SET revision=revision+1,state=$2::jsonb,updated_by=$3,updated_at=now() WHERE organization_id=$1 AND revision=$4 RETURNING revision::text',[org.id,state,user.person.id,data.revision]);
