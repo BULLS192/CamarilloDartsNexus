@@ -96,3 +96,10 @@ test('locked rules and confirmed results cannot be overwritten',()=>{
  const erased=structuredClone(original);erased.events[0].matches.find(m=>m.game).result=null;assert.equal(validateTransition(original,erased),false);
  assert.equal(validateTransition(original,structuredClone(original)),true);
 });
+
+import {payouts} from './engine.mjs';
+test('payouts conserve the prize pool including tied positions and rounding',()=>{
+ const e=mk(5,'single');e.added=101;e.deduction=19;finishAll(e);
+ const p=payouts(e);assert.equal(p.pool,5082);assert.equal(p.awards.reduce((n,a)=>n+a.cents,0)+p.unallocated,p.pool);assert.equal(p.unallocated,0);
+ e.paid=[e.entries.find(x=>!p.awards.some(a=>a.id===x.id)).id];assert.equal(validateWorkspace(workspace(e),'SCD'),false);
+});
