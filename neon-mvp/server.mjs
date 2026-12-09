@@ -53,7 +53,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.8.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.10.0'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -63,6 +63,16 @@ const server=http.createServer(async(req,res)=>{
     if(!path.startsWith('/api/'))return send(res,404,{error:'Not found'});
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const tocSearch=path.match(/^\/api\/toc\/([0-9a-f-]+)$/i);
+    if(req.method==='GET'&&tocSearch){
+      const org=user.orgs.find(o=>o.id===tocSearch[1]&&o.name==='Camarillo Darts');
+      if(!org)throw error(403,'No access to this archive');
+      const params=new URL(req.url,'http://localhost').searchParams,q=(params.get('q')||'').trim().toLowerCase(),page=Number(params.get('page')||0);
+      if(q.length<2||q.length>80||!Number.isInteger(page)||page<0||page>200)throw error(400,'Enter a search prefix of 2–80 characters');
+      const prefix=q.replace(/[\\%_]/g,x=>'\\'+x)+'%';
+      const {rows}=await pool.query("SELECT toc_id,player_name,ppd,mpr,rating,vendor_state,active,last_seen_at FROM nexus_legacy.toc_directory WHERE lower(player_name) LIKE $1 ORDER BY lower(player_name),toc_id LIMIT 51 OFFSET $2",[prefix,page*50]);
+      return send(res,200,{rows:rows.slice(0,50),page,hasMore:rows.length>50});
+    }
     const catalogMatch=path.match(/^\/api\/catalog\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&catalogMatch){
       const org=user.orgs.find(o=>o.id===catalogMatch[1]);
@@ -74,7 +84,8 @@ const server=http.createServer(async(req,res)=>{
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
       ]);
       const legacy=org.name==='Camarillo Darts'?await pool.query('SELECT * FROM nexus_legacy.player_directory ORDER BY display_name,player_id'): {rows:[]};
-      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows,legacyPlayers:legacy.rows});
+      const ratings=org.name==='Camarillo Darts'?await pool.query('SELECT * FROM nexus_legacy.rating_directory ORDER BY captured_at DESC,player_id'): {rows:[]};
+      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows,legacyPlayers:legacy.rows,ratingHistory:ratings.rows});
     }
     const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
     if(req.method==='POST'&&scoreMatch){
