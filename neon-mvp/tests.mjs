@@ -334,7 +334,7 @@ test('simulated full competition command lifecycle survives serialization and re
 import {authorizedProfiles,evidenceSummary} from './profiles.mjs';
 test('cross-organization profiles aggregate only canonical NEXUS IDs, never guests or legacy aliases',()=>{
  const a=mk(4,'single','Camarillo Darts'),b=mk(4,'single','Space City Darts');
- for(const e of [a,b]){e.entries[0].memberRefs=['nexus:ABC'];e.entries[1].memberRefs=['legacy:P1'];finishAll(e);}
+ for(const e of [a,b]){e.entries[0].memberRefs=['nexus:ABC'];e.entries[1].memberRefs=['legacy:P1'];while(e.matches.some(m=>ready(e,m))){const m=e.matches.find(m=>ready(e,m));startMatch(e,m);addVisit(m.game,{total:0,used:3});addVisit(m.game,{total:0,used:3});addVisit(m.game,{darts:[{n:1,m:2}]});finalize(e,m);}}
  const rows=authorizedProfiles([{org:a.org,state:workspace(a)},{org:b.org,state:workspace(b)}]);
  assert.equal(rows.find(x=>x.ref==='nexus:ABC').organizations.length,2);
  assert.equal(rows.filter(x=>x.ref==='legacy:P1').length,2);assert.equal(rows.filter(x=>x.name==='Player 2').length,2);
