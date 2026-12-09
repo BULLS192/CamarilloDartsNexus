@@ -3,7 +3,7 @@ import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize,recordWalkov
 import {boardPool,boardKey} from './locations.mjs';
 const fail=m=>{throw Error(m)};
 export function commandVersion(m){return m.commandVersion??0}
-export function applyMatchCommand(state,c){
+export function applyMatchCommand(state,c,otherBookings=[]){
  const e=state.events.find(e=>e.id===c.eventId),m=e?.matches.find(m=>m.id===c.matchId);
  if(!e||!m)fail('Match not found.');
  if(!Number.isSafeInteger(c.expectedVersion)||c.expectedVersion!==commandVersion(m))fail('Match changed on another device. Reload before scoring.');
@@ -13,7 +13,7 @@ export function applyMatchCommand(state,c){
   if(m.board)return;
   const people=new Set(entrants(e,m).flatMap(id=>entry(e,id)?.members||[]).map(x=>x.trim().toLowerCase()));
   if(assigned.some(x=>entrants(x.e,x.m).flatMap(id=>entry(x.e,id)?.members||[]).some(p=>people.has(p.trim().toLowerCase()))))fail('Participant already assigned to another board.');
-  const used=new Set(assigned.map(x=>boardKey(x.e,x.m.board)));
+  const used=new Set([...assigned.map(x=>boardKey(x.e,x.m.board)),...otherBookings.filter(b=>b.locationId).map(b=>boardKey(b,b.board))]);
   const available=boardPool(state,e).find(b=>!used.has(boardKey(e,b.id)));
   if(!available)fail('No compatible board available.');m.board=available.id;
  }

@@ -371,3 +371,25 @@ test('isolated synthetic sandbox scenarios pass deterministically without produc
  const results=runSandbox();assert.equal(results.length,5);for(const r of results)assert.ok(r.passed,r.name+': '+r.detail);
  assert.deepEqual(runSandbox(),results);
 });
+
+import {normalizeMigratedLocation,mergeLegacyLocations,withGlobalLocations,validateGlobalChange,sharedBoardKeys} from './global-locations.mjs';
+test('shared location migration preserves IDs, contacts, board counts and legacy equipment',()=>{
+ const l=venue();l.boards[0].model='Arachnid Galaxy 3 (G3)';l.contactName='Synthetic contact';
+ const [n]=mergeLegacyLocations([{locations:[l]}],isDeepStrictEqual);
+ assert.equal(n.id,l.id);assert.equal(n.contactName,l.contactName);assert.equal(n.boards.length,l.boards.length);
+ assert.equal(n.boards[0].model,'Galaxy 3 (G3)');assert.equal(n.boards[0].manufacturer,'Arachnid');assert.equal(l.boards[0].model,'Arachnid Galaxy 3 (G3)');
+ const w=withGlobalLocations(null,'Space City Darts',[n]);assert.equal(w.org,'Space City Darts');assert.equal(w.locations[0].id,l.id);assert.ok(validateWorkspace(w,'Space City Darts'));
+ const director=projectWorkspace(w,w.org,accessPolicy(['league_director']));assert.equal(director.locations[0].contactName,'');
+ assert.throws(()=>mergeLegacyLocations([{locations:[l]},{locations:[{...l,name:'Conflict'}]}],isDeepStrictEqual));
+});
+test('cross-organization physical board reservation prevents duplicate assignment but temporary pools stay separate',()=>{
+ const l=venue(),e=mk(2,'single'),w={...workspace(e),locations:[l]};e.locationId=l.id;e.equipment='Steel tip';
+ const m=e.matches[0],other=[{locationId:l.id,board:1}];
+ assert.equal(sharedBoardKeys(other).length,1);
+ assert.throws(()=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'assign'},other),/No compatible board/);
+ e.locationId=null;applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'assign'},other);assert.equal(m.board,1);
+ const renamed={...l,name:'New name'},changed=structuredClone(l);changed.boards[0].enabled=false;
+ assert.ok(validateGlobalChange([l],[renamed],other,isDeepStrictEqual));
+ assert.equal(validateGlobalChange([l],[changed],other,isDeepStrictEqual),false);
+ assert.equal(validateGlobalChange([l],[],[],isDeepStrictEqual),false);
+});

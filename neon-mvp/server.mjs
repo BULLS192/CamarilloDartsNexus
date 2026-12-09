@@ -1,3 +1,5 @@
+import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
+import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
 import {authorizedProfiles} from './profiles.mjs';
 import {proxyAuth} from './auth-proxy.mjs';
 import http from 'node:http';
@@ -66,7 +68,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.21.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.22.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -115,7 +117,7 @@ const server=http.createServer(async(req,res)=>{
       if(!org)throw error(403,'No access to this organization');
       const [players,venues,competitions,templates]=await Promise.all([
         pool.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND p.is_test=false ORDER BY p.display_name,p.nexus_id",[org.id]),
-        pool.query("SELECT DISTINCT v.id,v.name,v.city,v.state,v.address_line1,v.address_line2,v.postal_code,v.country_code,v.website_url FROM nexus_import.nexus_venues v JOIN nexus_import.nexus_organization_venues ov ON ov.venue_id=v.id WHERE ov.organization_id=$1 AND v.status='active' ORDER BY v.name",[org.id]),
+        pool.query("SELECT v.id,v.name,v.city,v.state,v.address_line1,v.address_line2,v.postal_code,v.country_code,v.website_url FROM nexus_import.nexus_venues v WHERE v.status='active' ORDER BY v.name"),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type,status FROM nexus_import.nexus_competitions WHERE organization_id=$1 ORDER BY name",[org.id]),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
       ]);
@@ -134,22 +136,24 @@ const server=http.createServer(async(req,res)=>{
       const db=await pool.connect();
       try{
         await db.query('BEGIN');
+        const g=await lockGlobal(db),otherBookings=await bookings(db,org.id),meta=await directoryMeta(db,g,org.id);
         const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
         if(!w)throw error(404,'Create a competition first');
+        w.state=withGlobalLocations(w.state,org.name,g.locations);
         const event=w.state.events.find(e=>e.id===cmd.eventId);if(!event||!canManageMode(org.access,event.mode))throw error(403,'Competition outside your assigned director role');
         const {rows:[existing]}=await db.query('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations WHERE organization_id=$1 AND operation_id=$2',[org.id,cmd.operationId]);
         if(existing){
           if(existing.actor_id!==user.person.id||existing.request_hash!==requestHash)throw error(409,'Operation ID already used');
-          await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:projectWorkspace(w.state,org.name,org.access),...existing.result,duplicate:true});
+          await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:projectWorkspace(w.state,org.name,org.access),...meta,...existing.result,duplicate:true});
         }
-        let result;try{result=applyMatchCommand(w.state,cmd)}catch(e){throw error(409,e.message)}
+        let result;try{result=applyMatchCommand(w.state,cmd,otherBookings)}catch(e){throw error(409,e.message)}
         if(!validateWorkspace(w.state,org.name))throw error(422,'Match command failed integrity checks');
-        const state=JSON.stringify(w.state);
+        const state=JSON.stringify({...w.state,locations:[]});
         const {rows:[updated]}=await db.query('UPDATE nexus_mvp.workspaces SET state=$2::jsonb,revision=revision+1,updated_by=$3,updated_at=now() WHERE organization_id=$1 RETURNING revision::text',[org.id,state,user.person.id]);
         const revision=Number(updated.revision);
         await db.query('INSERT INTO nexus_mvp.workspace_audit(organization_id,revision,actor_id,state_sha256) VALUES($1,$2,$3,$4)',[org.id,revision,user.person.id,createHash('sha256').update(state).digest('hex')]);
         await db.query('INSERT INTO nexus_mvp.match_operations(organization_id,operation_id,actor_id,event_id,match_id,action,request_hash,revision,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',[org.id,cmd.operationId,user.person.id,cmd.eventId,cmd.matchId,cmd.action,requestHash,revision,JSON.stringify(result)]);
-        await db.query('COMMIT');return send(res,200,{revision,state:projectWorkspace(w.state,org.name,org.access),...result});
+        await db.query('COMMIT');return send(res,200,{revision,state:projectWorkspace(w.state,org.name,org.access),...meta,...result});
       }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
     }
     const match=path.match(/^\/api\/workspace\/([0-9a-f-]+)$/i);
@@ -157,27 +161,39 @@ const server=http.createServer(async(req,res)=>{
     const org=user.orgs.find(o=>o.id===match[1]);
     if(!org)throw error(403,'No access to this organization');
     if(req.method==='GET'){
-      const {rows:[w]}=await pool.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1',[org.id]);
-      return send(res,200,{revision:Number(w?.revision??0),state:projectWorkspace(w?.state,org.name,org.access)});
+      const db=await pool.connect();
+      try{await db.query('BEGIN');const g=await lockGlobal(db),meta=await directoryMeta(db,g,org.id);
+        const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1',[org.id]);
+        const state=projectWorkspace(withGlobalLocations(w?.state,org.name,g.locations),org.name,org.access);
+        await db.query('COMMIT');return send(res,200,{revision:Number(w?.revision??0),state,...meta});
+      }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
     }
     if(req.method!=='PUT')return send(res,405,{error:'Method not allowed'});
     if(org.access.readOnly)throw error(403,'This membership has read-only competition access');
     if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
     const data=await body(req);
     if(!Number.isSafeInteger(data.revision)||data.revision<0)throw error(400,'Invalid revision');
+    if(!Number.isSafeInteger(data.locationRevision)||data.locationRevision<1)throw error(409,'Refresh NEXUS to use the shared location directory.');
     if(!data.state||data.state.org!==org.name)throw error(400,'Invalid or cross-organization workspace');
     const db=await pool.connect();
     try{
       await db.query('BEGIN');
+      let g=await lockGlobal(db);if(g.revision!==data.locationRevision)throw error(409,'Shared locations changed. Export unsaved work and reload; no changes were overwritten.');
       const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
+      const priorState=withGlobalLocations(prior?.state,org.name,g.locations);
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
-      let merged;try{merged=mergeWorkspace(prior?.state,data.state,org.name,org.access,same)}catch(e){throw error(403,e.message)}
+      let merged;try{merged=mergeWorkspace(priorState,data.state,org.name,org.access,same)}catch(e){throw error(403,e.message)}
+      if(!same(g.locations,merged.locations??[])){
+        if(!org.access.manager)throw error(403,'Only organization managers can edit shared locations.');
+        if(!validateGlobalChange(g.locations,merged.locations,await bookings(db),same))throw error(422,'Shared location changes would duplicate an address, remove a venue, or affect active board assignments.');
+        g=await changeGlobal(db,g,merged.locations,user.person.id,org.id);
+      }
       if(!validateWorkspace(merged,org.name))throw error(400,'Invalid workspace');
       if(merged.events.some(e=>!prior?.state?.events.some(x=>x.id===e.id)&&!e.draftId))throw error(422,'Launch new competitions from registration.');
-      const state=JSON.stringify(merged);
+      const state=JSON.stringify({...merged,locations:[]});
       await verifyPlayerRefs(db,org,prior?.state,merged);
       if(!validateSnapshotMatchChanges(prior?.state,merged,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
-      if(!validateTransition(prior?.state,merged))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
+      if(!validateTransition(prior?priorState:null,merged))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
       const result=data.revision===0?
         await db.query('INSERT INTO nexus_mvp.workspaces(organization_id,revision,state,updated_by) VALUES($1,1,$2::jsonb,$3) ON CONFLICT(organization_id) DO NOTHING RETURNING revision::text',[org.id,state,user.person.id]):
         await db.query('UPDATE nexus_mvp.workspaces SET revision=revision+1,state=$2::jsonb,updated_by=$3,updated_at=now() WHERE organization_id=$1 AND revision=$4 RETURNING revision::text',[org.id,state,user.person.id,data.revision]);
@@ -185,7 +201,7 @@ const server=http.createServer(async(req,res)=>{
       const revision=Number(result.rows[0].revision);
       await db.query('INSERT INTO nexus_mvp.workspace_audit(organization_id,revision,actor_id,state_sha256) VALUES($1,$2,$3,$4)',[org.id,revision,user.person.id,createHash('sha256').update(state).digest('hex')]);
       await db.query('COMMIT');
-      return send(res,200,{revision});
+      return send(res,200,{revision,locationRevision:g.revision});
     }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
   }catch(e){if(!e.status)console.error('Request failed',e.code||e.name);send(res,e.status||503,{error:e.status?e.message:'Service unavailable; retry or contact NEXUS administrator.'})}
 });
