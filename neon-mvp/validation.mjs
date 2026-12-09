@@ -1,7 +1,7 @@
 import {validateMajorEvents,validateMajorTransition} from './major.mjs';
 import {validateLeagueSheet,validateLineup} from './league.mjs';
 import {validateSeries,validateSeriesTransition} from './series.mjs';
-import {validateDirector} from './director.mjs';
+import {validateDirector,validPlayerRef} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules} from './engine.mjs';
 import {validateLocations,boardPool,boardKey,validLocationForEvent,getLocation} from './locations.mjs';
@@ -18,6 +18,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
  for(const x of e.entries){
   ensure(record(x)&&id(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=512&&Array.isArray(x.members)&&x.members.length>=(e.mode==='League'?5:1)&&x.members.length<=256);
   ids.add(x.id);
+  if(x.memberRefs!==undefined)ensure(Array.isArray(x.memberRefs)&&x.memberRefs.length===x.members.length&&x.memberRefs.every(r=>r===null||validPlayerRef(r)));
   for(const p of x.members){ensure(typeof p==='string'&&p.trim()&&p.length<=200&&!people.has(normalize(p)));people.add(normalize(p));}
  }
  ensure([e.fee,e.added,e.deduction].every(x=>Number.isSafeInteger(x)&&x>=0)&&Number.isSafeInteger(people.size*e.fee+e.added)&&e.deduction<=people.size*e.fee+e.added);
