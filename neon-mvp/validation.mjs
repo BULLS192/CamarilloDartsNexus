@@ -1,5 +1,5 @@
 import {isDeepStrictEqual as same} from 'node:util';
-import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion} from './engine.mjs';
+import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts} from './engine.mjs';
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&x.length>0&&x.length<=150;
 const normalize=x=>x.trim().toLowerCase();
@@ -37,7 +37,7 @@ function verifyEvent(e,org,boards,usedBoards,usedPeople){
    for(const person of entrants(expected,n).flatMap(x=>entry(expected,x)?.members||[])){const p=normalize(person);ensure(!usedPeople.has(p));usedPeople.add(p)}
   }
  }
- ensure(e.paid.length===0||Boolean(champion(expected)));
+ ensure(e.paid.length===0||(Boolean(champion(expected))&&e.paid.every(id=>payouts(expected).awards.some(a=>a.id===id))));
 }
 export function validateWorkspace(state,org){
  try{
