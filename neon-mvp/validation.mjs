@@ -11,6 +11,7 @@ const normalize=x=>x.trim().toLowerCase();
 function ensure(ok){if(!ok)throw Error('Invalid competition state')}
 function verifyEvent(e,org,state,usedBoards,usedPeople){
  ensure(record(e)&&e.org===org&&id(e.id)&&['Tournament','League'].includes(e.mode)&&typeof e.name==='string'&&e.name.trim()&&e.name.length<=120);
+ ensure(e.published===undefined||typeof e.published==='boolean');
  ensure(Array.isArray(e.entries)&&e.entries.length>=2&&e.entries.length<=128&&Array.isArray(e.matches)&&e.matches.length<=10000);
  ensure(e.mode==='League'?e.format==='roundrobin':['single','double'].includes(e.format));
  validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
