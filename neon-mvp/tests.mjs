@@ -168,3 +168,17 @@ test('snapshot writes cannot bypass transactional match controls',()=>{
  assert.equal(validateSnapshotMatchChanges(w,modified,isDeepStrictEqual),false);
  assert.ok(validateSnapshotMatchChanges(w,structuredClone(w),isDeepStrictEqual));assert.ok(validateSnapshotMatchChanges(null,w,isDeepStrictEqual));assert.equal(validateSnapshotMatchChanges(null,modified,isDeepStrictEqual),false);
 });
+
+import {defaultPolicy,validatePolicy,seriesRows as standingsSeries,validateSeriesTransition} from './series.mjs';
+test('series points policy validates monotonic bands and real dates',()=>{
+ const w=fresh(),p=defaultPolicy(w,'City');assert.ok(validatePolicy(p));p.dates=['2027-02-30'];assert.equal(validatePolicy(p),false);p.dates=['2027-02-28'];assert.ok(validatePolicy(p));p.bands[1].points=999;assert.equal(validatePolicy(p),false);
+});
+test('championship ranks only completed qualifiers and enforces final eligibility',()=>{
+ const e=mk(4,'single');Object.assign(e,{kind:'qualifier',series:'City',draw:'singles'});const w=workspace(e);const p=defaultPolicy(w,'City');p.threshold=70;w.seriesPolicies={'SCD|City':p};assert.equal(standingsSeries(w,'City').length,0);
+ finishAll(e);const ranked=standingsSeries(w,'City');assert.equal(ranked.length,4);assert.equal(ranked.filter(r=>r.eligible).length,2);assert.ok(validateWorkspace(w,'SCD'));
+ const f=mk(2,'single');Object.assign(f,{id:'final',kind:'series_final',series:'City',draw:'singles'});f.entries.forEach((x,i)=>{x.name=ranked[i].name;x.members=[x.name]});
+ const next={...w,events:[e,f]};assert.ok(validateSeriesTransition(w,next,isDeepStrictEqual));f.entries[1].name='Ineligible';assert.equal(validateSeriesTransition(w,next,isDeepStrictEqual),false);
+});
+test('series rules lock once a qualifier is launched; no second final',()=>{
+ const e=mk(2,'single');Object.assign(e,{kind:'qualifier',series:'City',draw:'singles'});const w=workspace(e);w.seriesPolicies={'SCD|City':defaultPolicy(w,'City')};const changed=structuredClone(w);changed.seriesPolicies['SCD|City'].threshold=100;assert.equal(validateSeriesTransition(w,changed,isDeepStrictEqual),false);
+});
