@@ -51,7 +51,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.3.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.4.0'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -67,7 +67,7 @@ const server=http.createServer(async(req,res)=>{
       if(!org)throw error(403,'No access to this organization');
       const [players,venues,competitions,templates]=await Promise.all([
         pool.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND p.is_test=false ORDER BY p.display_name,p.nexus_id",[org.id]),
-        pool.query("SELECT DISTINCT v.id,v.name,v.city,v.state FROM nexus_import.nexus_venues v JOIN nexus_import.nexus_organization_venues ov ON ov.venue_id=v.id WHERE ov.organization_id=$1 AND v.status='active' ORDER BY v.name",[org.id]),
+        pool.query("SELECT DISTINCT v.id,v.name,v.city,v.state,v.address_line1,v.address_line2,v.postal_code,v.country_code,v.website_url FROM nexus_import.nexus_venues v JOIN nexus_import.nexus_organization_venues ov ON ov.venue_id=v.id WHERE ov.organization_id=$1 AND v.status='active' ORDER BY v.name",[org.id]),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type,status FROM nexus_import.nexus_competitions WHERE organization_id=$1 ORDER BY name",[org.id]),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
       ]);
