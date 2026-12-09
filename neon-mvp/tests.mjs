@@ -407,3 +407,21 @@ test('US-only location controls include all 50 states and preserve US phone iden
  assert.equal(validateUSLocation({...l,state:'ON'}),false);assert.equal(validateUSLocation({...l,postal:'ABCDE'}),false);
  assert.equal(validateGlobalChange([],[l],[],isDeepStrictEqual),true);assert.equal(validateGlobalChange([],[{...l,country:'Canada'}],[],isDeepStrictEqual),false);
 });
+
+import {validateHandicaps} from './league.mjs';
+test('manual league handicaps apply to each leg, lock on start and do not inflate PPD',()=>{
+ const e=mk(2,'single','SCD','League');e.rules={...rules,start:301,best:3};e.matchPlan=[e.rules];e.leagueSheet={playAll:false,winPoints:3,lineupSizes:[1],handicapMode:'manual_start'};
+ const w=workspace(e),m=e.matches[0],lineup=[[[0],[0]]],handicaps=[[101,301]];
+ const op=(action,input)=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});
+ assert.ok(validateHandicaps(e,handicaps));assert.throws(()=>op('start',{lineup,handicaps:[[302,301]]}));assert.equal(m.board,undefined);
+ op('start',{lineup,handicaps});assert.deepEqual(m.game.leg.remaining,[101,301]);assert.throws(()=>op('start',{lineup,handicaps:[[201,301]]}));
+ op('visit',{total:101,used:3});assert.deepEqual(m.game.leg.remaining,[101,301]);assert.equal(m.game.leg.turn,1);
+ op('visit',{total:0,used:3});op('visit',{total:101,used:3});op('confirm');
+ assert.ok(validateWorkspace(w,'SCD'));assert.equal(playerStatistics(e,m).find(p=>p.side===0).ppd,202/6);
+ const forged=structuredClone(w);forged.events[0].matches[0].handicaps=[[201,301]];assert.equal(validateWorkspace(forged,'SCD'),false);
+ const snap=structuredClone(w);snap.events[0].matches[0].handicaps=[[301,301]];assert.equal(validateSnapshotMatchChanges(w,snap,isDeepStrictEqual),false);
+});
+test('handicap values apply to each set and cricket cannot receive a starting-score adjustment',()=>{
+ const e=mk(2,'single','SCD','League');e.rules={...rules,start:301};e.matchPlan=[e.rules,{...rules,game:'cricket'},e.rules];e.leagueSheet={playAll:true,winPoints:2,lineupSizes:[1,1,1],handicapMode:'manual_start'};
+ assert.ok(validateHandicaps(e,[[101,301],null,[201,301]]));assert.equal(validateHandicaps(e,[[101,301],[1,1],[201,301]]),false);
+});

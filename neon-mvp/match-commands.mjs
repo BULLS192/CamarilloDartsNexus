@@ -1,4 +1,4 @@
-import {validateLineup} from './league.mjs';
+import {validateLineup,validateHandicaps} from './league.mjs';
 import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize,recordWalkover} from './engine.mjs';
 import {boardPool,boardKey} from './locations.mjs';
 const fail=m=>{throw Error(m)};
@@ -22,8 +22,9 @@ export function applyMatchCommand(state,c,otherBookings=[]){
   case 'assign':assign();message='Board assigned.';break;
   case 'release':delete m.board;message='Board released.';break;
   case 'start':{
-   if(!m.game&&e.leagueSheet){if(!validateLineup(e,m,c.input?.lineup))fail('Select a valid lineup for every set.');m.lineup=c.input.lineup;}
-   assign();startMatch(e,m);message='Match ready.';break;
+   if(!m.game){if(!validateLineup(e,m,c.input?.lineup)||!validateHandicaps(e,c.input?.handicaps))fail('Select valid lineups and starting scores for every set.');}
+   else if(c.input?.handicaps!==undefined||c.input?.lineup!==undefined)fail('Lineups and handicaps are locked after match start.');
+   assign();if(!m.game&&e.leagueSheet){m.lineup=c.input.lineup;if(c.input.handicaps!==undefined)m.handicaps=c.input.handicaps;}startMatch(e,m);message='Match ready.';break;
   }
   case 'visit':{
    if(!m.game||!m.board)fail('Assign and start the match first.');
@@ -38,13 +39,13 @@ export function applyMatchCommand(state,c,otherBookings=[]){
  return {message,finished:Boolean(m.result),matchVersion:m.commandVersion};
 }
 export function sameMatchState(a,b,same){
- return ['board','game','result','completedGames','lineup','commandVersion'].every(k=>same(a[k],b[k]));
+ return ['board','game','result','completedGames','lineup','handicaps','commandVersion'].every(k=>same(a[k],b[k]));
 }
 export function validateSnapshotMatchChanges(previous,next,same){
- if(!previous)return next.events.every(e=>e.matches.every(m=>!m.board&&!m.game&&!m.completedGames&&!m.lineup&&!m.commandVersion&&(!m.result||m.result.bye||m.result.skip)));
+ if(!previous)return next.events.every(e=>e.matches.every(m=>!m.board&&!m.game&&!m.completedGames&&!m.lineup&&!m.handicaps&&!m.commandVersion&&(!m.result||m.result.bye||m.result.skip)));
  for(const e of next.events){
   const old=previous.events.find(x=>x.id===e.id);
-  if(!old){if(e.matches.some(m=>m.board||m.game||m.completedGames||m.lineup||m.commandVersion||(m.result&&!m.result.bye&&!m.result.skip)))return false;continue;}
+  if(!old){if(e.matches.some(m=>m.board||m.game||m.completedGames||m.lineup||m.handicaps||m.commandVersion||(m.result&&!m.result.bye&&!m.result.skip)))return false;continue;}
   if(e.matches.length!==old.matches.length||e.matches.some((m,i)=>!sameMatchState(old.matches[i],m,same)))return false;
  }
  return true;

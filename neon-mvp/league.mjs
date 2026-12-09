@@ -6,7 +6,7 @@ export function fixtureDate(e,m){
 }
 export function validateLeagueSheet(sheet,plan,mode){
  if(sheet===undefined)return true;
- return mode==='League'&&!!sheet&&typeof sheet.playAll==='boolean'&&Number.isInteger(sheet.winPoints)&&sheet.winPoints>=1&&sheet.winPoints<=100&&Array.isArray(sheet.lineupSizes)&&(sheet.roundIntervalDays===undefined||Number.isInteger(sheet.roundIntervalDays)&&sheet.roundIntervalDays>=1&&sheet.roundIntervalDays<=90)&&sheet.lineupSizes.length===plan.length&&sheet.lineupSizes.every(n=>Number.isInteger(n)&&n>=1&&n<=5);
+ return mode==='League'&&!!sheet&&typeof sheet.playAll==='boolean'&&(sheet.handicapMode===undefined||['none','manual_start'].includes(sheet.handicapMode))&&Number.isInteger(sheet.winPoints)&&sheet.winPoints>=1&&sheet.winPoints<=100&&Array.isArray(sheet.lineupSizes)&&(sheet.roundIntervalDays===undefined||Number.isInteger(sheet.roundIntervalDays)&&sheet.roundIntervalDays>=1&&sheet.roundIntervalDays<=90)&&sheet.lineupSizes.length===plan.length&&sheet.lineupSizes.every(n=>Number.isInteger(n)&&n>=1&&n<=5);
 }
 export function validateLineup(e,m,lineup){
  if(!e.leagueSheet)return lineup===undefined;
@@ -53,4 +53,10 @@ export function validateFixtureTransition(old,next,same){
   if((!canReschedule(m)||!n||!canReschedule(n))&&!same(old.fixtureOverrides?.[m.id],next.fixtureOverrides?.[m.id]))return false;
  }
  return true;
+}
+
+export function validateHandicaps(e,handicaps){
+ if(e.mode!=='League'||e.leagueSheet?.handicapMode!=='manual_start')return handicaps===undefined;
+ const plan=matchRules(e);
+ return Array.isArray(handicaps)&&handicaps.length===plan.length&&handicaps.every((h,i)=>plan[i].game==='cricket'?h===null:Array.isArray(h)&&h.length===2&&h.every(n=>Number.isInteger(n)&&n>=2&&n<=plan[i].start));
 }

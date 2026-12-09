@@ -1,9 +1,9 @@
 import {validateMajorEvents,validateMajorTransition,validStartTime} from './major.mjs';
-import {validateLeagueSheet,validateLineup,validateFixtureOverrides,validateFixtureTransition} from './league.mjs';
+import {validateLeagueSheet,validateLineup,validateHandicaps,validateFixtureOverrides,validateFixtureTransition} from './league.mjs';
 import {validateSeries,validateSeriesTransition} from './series.mjs';
 import {validateDirector,validPlayerRef} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
-import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules,recordWalkover} from './engine.mjs';
+import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules,recordWalkover,effectiveRules} from './engine.mjs';
 import {validateLocations,boardPool,boardKey,validLocationForEvent,getLocation} from './locations.mjs';
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&x.length>0&&x.length<=150;
@@ -14,7 +14,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
  ensure(e.published===undefined||typeof e.published==='boolean');
  ensure(Array.isArray(e.entries)&&e.entries.length>=2&&e.entries.length<=128&&Array.isArray(e.matches)&&e.matches.length<=10000);
  ensure(e.mode==='League'?e.format==='roundrobin':['single','double'].includes(e.format));
- ensure(validStartTime(e.startTime)&&validateFixtureOverrides(e));validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
+ ensure(validStartTime(e.startTime)&&validateFixtureOverrides(e));validateRules(e.rules);const plan=matchRules(e);ensure(plan.every(r=>r.startBySide===undefined)&&same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
  const ids=new Set(),people=new Set();
  for(const x of e.entries){
   ensure(record(x)&&id(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=512&&Array.isArray(x.members)&&x.members.length>=(e.mode==='League'?5:1)&&x.members.length<=256);
@@ -34,7 +34,8 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
   const past=m.completedGames??[];
   ensure(Array.isArray(past)&&past.length<plan.length);
   if(past.length||m.game!==null){
-   ensure(ready(expected,n)&&record(m.game)&&validateLineup(e,n,m.lineup));
+   ensure(ready(expected,n)&&record(m.game)&&validateLineup(e,n,m.lineup)&&validateHandicaps(e,m.handicaps));
+   if(m.handicaps!==undefined)n.handicaps=m.handicaps;
    function replay(g,r){
     ensure(record(g)&&same(g.rules,r)&&Array.isArray(g.history)&&g.history.length<=5000);
     const game=newGame(r);
@@ -42,14 +43,14 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
     ensure(same(game,g));return game;
    }
    for(let j=0;j<past.length;j++){
-    n.game=replay(past[j],plan[j]);ensure(n.game.winner!==null);
+    n.game=replay(past[j],effectiveRules(e,n,j));ensure(n.game.winner!==null);
     ensure(finalize(expected,n)===false);
    }
-   n.game=replay(m.game,plan[past.length]);
+   n.game=replay(m.game,effectiveRules(e,n,past.length));
    if(m.result!==null)ensure(finalize(expected,n)===true);
   }
   if(m.result?.walkover) {ensure(!m.game&&!past.length&&m.board===undefined);recordWalkover(expected,n,m.result.winner,m.result.walkover);}
-  if(!m.game)ensure(m.lineup===undefined);
+  if(!m.game)ensure(m.lineup===undefined&&m.handicaps===undefined);
   ensure(same(m.completedGames??[],n.completedGames??[]));
   ensure(same(m.result,n.result));
   if(m.board!==undefined){
@@ -94,7 +95,7 @@ export function validateTransition(previous,next){
    if(priorSets.length&&(!later||!same((later.completedGames??[]).slice(0,priorSets.length),priorSets)))return false;
    if(m.result&&!m.result.bye&&!m.result.skip){
     const updated=e.matches.find(x=>x.id===m.id);
-    if(!updated||!same(updated.result,m.result)||!same(updated.game,m.game)||!same(updated.lineup,m.lineup)||!same(updated.completedGames??[],m.completedGames??[]))return false;
+    if(!updated||!same(updated.result,m.result)||!same(updated.game,m.game)||!same(updated.lineup,m.lineup)||!same(updated.handicaps,m.handicaps)||!same(updated.completedGames??[],m.completedGames??[]))return false;
    }
   }
  }
