@@ -365,3 +365,9 @@ test('league fixture override can be edited before play and is locked after boar
  const changed=structuredClone(w);changed.events[0].fixtureOverrides[m.id].date='2027-01-20';assert.equal(validateTransition(w,changed),false);
  const bad=structuredClone(e);bad.fixtureOverrides.UNKNOWN={date:'2027-01-15',startTime:''};assert.equal(validateFixtureOverrides(bad),false);
 });
+
+import {runSandbox} from './sandbox.mjs';
+test('isolated synthetic sandbox scenarios pass deterministically without production state',()=>{
+ const results=runSandbox();assert.equal(results.length,5);for(const r of results)assert.ok(r.passed,r.name+': '+r.detail);
+ assert.deepEqual(runSandbox(),results);
+});

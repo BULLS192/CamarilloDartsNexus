@@ -12,3 +12,7 @@ Production candidate v0.19.1. The automated suite covers pure engine workflows a
 - Verify desktop, phone and tablet layouts and ensure accessibility controls work in the browser.
 
 Do not declare V1.0 operationally accepted until each required gate has verifiable evidence. Production data must remain intact; no synthetic fixtures or identities in production.
+
+## Additional automated acceptance
+
+v0.21 adds a browser-local synthetic simulation runner. It does not create an organization in Neon and cannot replace live HTTP, identity, recovery or multi-device checks. Human verification is deferred while development proceeds.
