@@ -18,7 +18,7 @@ function authMessage(message){$('#authMessage').textContent=message}
 const API_ORIGIN=new URL(import.meta.url).origin;
 async function api(path,options={}){
  const t=await authClient.token();
- if(t.error||!t.data?.token)throw Error('Your sign-in expired. Sign in again.');
+ if(t.error||!t.data?.token)throw Error('Unable to establish a NEXUS session. '+(t.error?.message||'The authentication service did not return a token.'));
  const res=await fetch(API_ORIGIN+path,{...options,headers:{'Authorization':'Bearer '+t.data.token,...(options.body?{'Content-Type':'application/json'}:{})}});
  const result=await res.json();
  if(!res.ok)throw Object.assign(Error(result.error||'Request failed'),{status:res.status});
@@ -62,7 +62,11 @@ async function boot(){
  const watch=new URLSearchParams(location.search);if(watch.has('watch')&&watch.has('event')){startPublicView(watch.get('watch'),watch.get('event'));return;}
  try{
    const cfg=await fetch(API_ORIGIN+'/api/config').then(r=>r.json());
-   authClient=createAuthClient(cfg.authUrl);
+   if(location.origin==='https://nexus.omnidite.com'){
+     if(!cfg.firstPartyAuth||API_ORIGIN!==location.origin)throw Error('NEXUS domain is not connected to the production web service.');
+     const call=async(path,data)=>{const res=await fetch('/api/auth/'+path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',...(data===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});const result=await res.json();return res.ok?{data:result,error:null}:{data:null,error:{message:result.message||result.error||'Authentication request failed',status:res.status}}};
+     authClient={getSession:()=>call('get-session'),token:()=>call('token'),signIn:{email:data=>call('sign-in/email',data)},signUp:{email:data=>call('sign-up/email',data)},emailOtp:{sendVerificationOtp:data=>call('email-otp/send-verification-otp',data),verifyEmail:data=>call('email-otp/verify-email',data)},signOut:()=>call('sign-out',{})};
+   }else authClient=createAuthClient(cfg.authUrl);
    const session=await authClient.getSession();
    if(session.data?.user){await enter();return}
    authMessage('Sign in or activate your new Neon account.');
@@ -71,7 +75,7 @@ async function boot(){
 async function signIn(){
  const email=$('#authEmail').value.trim(),password=$('#authPassword').value;
  const r=await authClient.signIn.email({email,password});
- if(r.error){$('#otpForm').hidden=false;throw Error(r.error.message||'Sign-in failed. If your email is unverified, request a code.')}
+ if(r.error){$('#otpForm').hidden=!/verif/i.test(r.error.message||'');throw Error(r.error.message||'Sign-in failed.');}
  $('#authPassword').value='';await enter();
 }
 $('#authForm').addEventListener('submit',async e=>{e.preventDefault();try{authMessage('Signing in…');await signIn()}catch(e){authMessage(e.message)}});

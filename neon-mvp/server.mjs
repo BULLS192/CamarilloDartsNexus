@@ -1,3 +1,4 @@
+import {proxyAuth} from './auth-proxy.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -64,9 +65,10 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.10.2'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.10.3'});
     }
-    if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
+    if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
+    if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
       const [name,type]=files[path];const bytes=await readFile(new URL('./public/'+name,import.meta.url));
       res.writeHead(200,{'content-type':type,'cache-control':'no-store'});return res.end(bytes);

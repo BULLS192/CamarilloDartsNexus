@@ -238,3 +238,20 @@ test('venue-local start time is optional, validated and immutable after launch',
  assert.ok(validStartTime(undefined));assert.ok(validStartTime('23:59'));assert.ok(!validStartTime('24:00'));assert.ok(!validStartTime('9:00'));
  const e=mk(2,'single');e.startTime='10:00';const w=workspace(e);assert.ok(validateWorkspace(w,'SCD'));const n=structuredClone(w);n.events[0].startTime='10:01';assert.equal(validateTransition(w,n),false);n.events[0].startTime='24:00';assert.equal(validateWorkspace(n,'SCD'),false);
 });
+
+import {authRoute,authCookies,firstPartyCookie,proxyAuth} from './auth-proxy.mjs';
+test('first-party auth proxy allows only expected methods and Neon cookies',()=>{
+ assert.ok(authRoute('sign-in/email','POST'));assert.ok(authRoute('token','GET'));assert.ok(!authRoute('admin/list-users','GET'));assert.ok(!authRoute('sign-out','GET'));
+ assert.equal(authCookies('other=private; __Secure-neon-auth.session_token=opaque; appSecret=private'),'__Secure-neon-auth.session_token=opaque');
+ assert.equal(firstPartyCookie('__Secure-neon-auth.session_token=opaque; Domain=neon.example; Path=/old; Partitioned; SameSite=None; Max-Age=3600'),'__Secure-neon-auth.session_token=opaque; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=Lax');
+ assert.equal(firstPartyCookie('unrelated=abc'),null);
+});
+test('auth proxy rejects foreign origins and forwards sign-in to fixed upstream',async()=>{
+ const origin='https://nexus.omnidite.com',headers={host:'nexus.omnidite.com',origin,'content-type':'application/json',cookie:'other=private'};
+ const req={url:'/api/auth/sign-in/email',method:'POST',headers,async *[Symbol.asyncIterator](){yield Buffer.from('{"email":"test@example.invalid","password":"synthetic-test"}')}};
+ const received={};const res={setHeader(k,v){received[k]=v},writeHead(s){received.status=s},end(b){received.body=b}};
+ const fetcher=async(url,opts)=>{assert.equal(url.href,'https://auth.example.invalid/auth/sign-in/email');assert.equal(opts.headers.origin,origin);assert.equal(opts.headers.cookie,undefined);return new Response('{"user":{"id":"test"}}',{status:200,headers:{'Set-Cookie':'__Secure-neon-auth.session_token=fake; Path=/; Secure; HttpOnly; SameSite=None; Partitioned'}})};
+ await assert.rejects(proxyAuth({...req,headers:{...headers,origin:'https://foreign.example'}},res,{baseUrl:'https://auth.example.invalid/auth',publicOrigin:origin,fetcher}),e=>e.status===403);
+ await proxyAuth(req,res,{baseUrl:'https://auth.example.invalid/auth',publicOrigin:origin,fetcher});
+ assert.equal(received.status,200);assert.deepEqual(received['Set-Cookie'],['__Secure-neon-auth.session_token=fake; Path=/; Secure; HttpOnly; SameSite=Lax']);assert.equal(received['Cache-Control'],'no-store');
+});
