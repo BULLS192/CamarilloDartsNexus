@@ -1,3 +1,4 @@
+import {authorizedProfiles} from './profiles.mjs';
 import {proxyAuth} from './auth-proxy.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -65,7 +66,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.19.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.19.1'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -84,6 +85,12 @@ const server=http.createServer(async(req,res)=>{
     }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    if(req.method==='GET'&&path==='/api/profiles'){
+      const allowed=user.orgs.filter(o=>!o.access.readOnly);if(!allowed.length)throw error(403,'Director access required');
+      const {rows}=await pool.query('SELECT organization_id,state FROM nexus_mvp.workspaces WHERE organization_id=ANY($1::uuid[])',[allowed.map(o=>o.id)]);
+      const scopes=allowed.map(o=>({org:o.name,state:projectWorkspace(rows.find(w=>w.organization_id===o.id)?.state,o.name,o.access)}));
+      return send(res,200,{organizations:allowed.map(o=>o.name),profiles:authorizedProfiles(scopes)});
+    }
     const auditMatch=path.match(/^\/api\/audit\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&auditMatch){
       const org=user.orgs.find(o=>o.id===auditMatch[1]&&o.access.manager);if(!org)throw error(403,'Organization management access required');

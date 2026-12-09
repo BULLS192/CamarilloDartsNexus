@@ -1,0 +1,14 @@
+# NEXUS V1.0 release gates
+
+Production candidate v0.19.1. The automated suite covers pure engine workflows and validation, not full browser or managed auth acceptance.
+
+- Verify live custom-domain sign-in, sign-out and OTP recovery with a designated test account (never reset the owner account merely for testing).
+- Run a registered weekly blind draw and a City Singles qualifier/final through the actual director UI on an isolated test organization; confirm payout arithmetic and public scoreboard privacy.
+- Run two physical scoring devices concurrently on different boards, then intentionally send a stale command on the same match. Verify exactly one operation persists after retry.
+- Confirm round-robin league lineup and standings against approved SCD rules. Handicaps, playoffs, fixture rescheduling and official 2027 format still require configuration or implementation.
+- Confirm major-event child schedules, venue capacity and conflicts against approved event information.
+- Review legacy ID reconciliation and rating evidence. No official combined rating formula is adopted by this build.
+- Verify role isolation against actual HTTP endpoints using separately authorized test accounts; validate backup/export and a non-production restore.
+- Verify desktop, phone and tablet layouts and ensure accessibility controls work in the browser.
+
+Do not declare V1.0 operationally accepted until each required gate has verifiable evidence. Production data must remain intact; no synthetic fixtures or identities in production.

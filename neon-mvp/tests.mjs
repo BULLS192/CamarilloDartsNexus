@@ -330,3 +330,17 @@ test('simulated full competition command lifecycle survives serialization and re
  }
  assert.ok(champion(e));assert.ok(commands>=30);assert.equal(new Set(placements(e).map(p=>p.id)).size,6);
 });
+
+import {authorizedProfiles,evidenceSummary} from './profiles.mjs';
+test('cross-organization profiles aggregate only canonical NEXUS IDs, never guests or legacy aliases',()=>{
+ const a=mk(4,'single','Camarillo Darts'),b=mk(4,'single','Space City Darts');
+ for(const e of [a,b]){e.entries[0].memberRefs=['nexus:ABC'];e.entries[1].memberRefs=['legacy:P1'];finishAll(e);}
+ const rows=authorizedProfiles([{org:a.org,state:workspace(a)},{org:b.org,state:workspace(b)}]);
+ assert.equal(rows.find(x=>x.ref==='nexus:ABC').organizations.length,2);
+ assert.equal(rows.filter(x=>x.ref==='legacy:P1').length,2);assert.equal(rows.filter(x=>x.name==='Player 2').length,2);
+});
+test('external evidence never fills missing metrics or overwrites a legacy rating',()=>{
+ const p={bullshooter_ppd:'30',edc_ppd:'32',toc_ppd:'60',bullshooter_mpr:'3.1',edc_mpr:null,toc_mpr:'invalid',combined:99};
+ const q=evidenceSummary(p);assert.equal(q.ppd.estimate,32);assert.equal(q.ppd.max,60);assert.equal(q.mpr.count,1);assert.equal(p.combined,99);
+ assert.equal(evidenceSummary({}).ppd.estimate,null);
+});
