@@ -12,4 +12,4 @@
 :root[data-theme=light] #notice{background:#e1eaf4}
 @media(max-width:760px){header{position:static;gap:8px}header #org{max-width:100%}aside .list{grid-template-columns:repeat(2,minmax(0,1fr))}.two .panel{min-width:0;overflow-wrap:anywhere}.score{font-size:clamp(32px,9vw,60px)}button{min-height:44px}.grid{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}#authGate{margin:24px 12px!important}}
 
-.phone-fields{display:grid;grid-template-columns:minmax(64px,1fr) minmax(100px,1.6fr);gap:8px}.phone-fields input{width:100%}
+
