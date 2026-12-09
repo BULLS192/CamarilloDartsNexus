@@ -16,3 +16,6 @@ Do not declare V1.0 operationally accepted until each required gate has verifiab
 ## Additional automated acceptance
 
 v0.21 adds a browser-local synthetic simulation runner. It does not create an organization in Neon and cannot replace live HTTP, identity, recovery or multi-device checks. Human verification is deferred while development proceeds.
+
+## Tournament operations v0.25
+Full-entry withdrawal is available in ready, unstarted matches and removes the entire entry from remaining rounds. It does not alter confirmed scoring or prescribe fee refunds or payout eligibility. Mid-match concessions and withdrawal while awaiting an opponent require a further workflow. Director summary and source labels are implemented; browser acceptance remains deferred.

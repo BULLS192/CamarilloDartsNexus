@@ -448,3 +448,25 @@ test('single US phone input formats typed and pasted numbers without losing digi
  assert.equal(phoneDigits(formatPhoneInput('83255501234')),null);
  assert.equal(formatPhoneInput(''),'');
 });
+
+import {withdrawEntry} from './engine.mjs';
+test('tournament withdrawal eliminates an entry from both lives without fabricated scores',()=>{
+ for(const format of ['single','double'])for(const n of [2,3,4,5,8,16,32]){
+ const e=mk(n,format),w=workspace(e),m=e.matches.find(m=>ready(e,m)),id=entrants(e,m)[0];
+ applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'withdraw_entry',input:{entryId:id}});
+ assert.equal(m.result.walkover,'event_withdrawal');assert.equal(m.result.loser,id);assert.equal(m.game,null);assert.ok(validateWorkspace(w,'SCD'));
+ while(e.matches.some(x=>ready(e,x))){const x=e.matches.find(x=>ready(e,x));assert.ok(!entrants(e,x).includes(id));finish(e,x);}
+ assert.ok(champion(e));assert.notEqual(champion(e),id);assert.equal(new Set(placements(e).map(p=>p.id)).size,n);assert.ok(validateWorkspace(w,'SCD'));
+ }
+});
+test('withdrawal in grand final does not require withdrawn entry to play reset',()=>{
+ const e=mk(4,'double');while(e.matches.some(m=>m.stage!=='Final'&&m.stage!=='Reset'&&ready(e,m)))finish(e,e.matches.find(m=>m.stage!=='Final'&&m.stage!=='Reset'&&ready(e,m)));
+ const m=e.matches.find(x=>x.stage==='Final'),ids=entrants(e,m);withdrawEntry(e,m,ids[0]);
+ assert.equal(champion(e),ids[1]);assert.ok(e.matches.every(x=>x.result));assert.ok(validateWorkspace(workspace(e),'SCD'));
+});
+test('withdrawal is rejected after play starts and cannot be forged through snapshots',()=>{
+ const e=mk(4,'double'),w=workspace(e),m=e.matches.find(m=>ready(e,m)),id=entrants(e,m)[0],before=structuredClone(w);
+ assert.throws(()=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'walkover',input:{winner:entrants(e,m)[1],reason:'event_withdrawal'}}));
+ withdrawEntry(e,m,id);assert.equal(validateSnapshotMatchChanges(before,w,isDeepStrictEqual),false);
+ const other=e.matches.find(x=>ready(e,x));startMatch(e,other);assert.throws(()=>withdrawEntry(e,other,entrants(e,other)[0]));
+});
