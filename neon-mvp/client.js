@@ -129,7 +129,7 @@ function saveLocation(form){
   for(let i=0;i<count;i++){const id=l.boards.length+1;l.boards.push({id,label:'Board '+id,dartType:val('dartType'),type:val('type').trim(),model:val('model').trim(),platform:val('platform').trim(),enabled:val('enabled')==='true'});}
  }
  const old=db.locations.find(x=>x.id===l.id);
- if(old&&activeAssignments().some(x=>x.e.locationId===l.id)&&(!l.active||JSON.stringify(l.boards)!==JSON.stringify(old.boards)))fail('Release active board assignments at this location before changing inventory or deactivating it.');
+ if(old&&activeAssignments().some(x=>x.e.locationId===l.id)&&(!l.active||l.boards.length!==old.boards.length||l.boards.some((b,i)=>['id','label','dartType','type','model','platform','enabled'].some(k=>b[k]!==old.boards[i]?.[k]))))fail('Release active board assignments at this location before changing inventory or deactivating it.');
  const next=db.locations.some(x=>x.id===l.id)?db.locations.map(x=>x.id===l.id?l:x):[...db.locations,l];
  if(!validateLocations(next))fail('Check location fields, email, website (https://), and board inventory.');
  db.locations=next;locationDraft=null;save();render();notify('Location saved.');
