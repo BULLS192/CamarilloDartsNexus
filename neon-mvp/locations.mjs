@@ -1,0 +1,31 @@
+// Organization-scoped venue inventory. Legacy unconfigured events retain their board pool.
+const str=(x,n)=>typeof x==='string'&&x.length<=n;
+export function validateLocations(locations){
+ if(!Array.isArray(locations)||locations.length>200)return false;
+ const ids=new Set();
+ for(const l of locations){
+  if(!l||!str(l.id,150)||!l.id||ids.has(l.id)||!str(l.name,150)||!l.name.trim()||typeof l.active!=='boolean'||!Array.isArray(l.boards)||l.boards.length>128)return false;
+  ids.add(l.id);
+  for(const k of ['address1','address2','city','state','postal','country','contactName','phone','email','website','notes'])if(!str(l[k],k==='notes'?2000:300))return false;
+  if(l.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l.email))return false;
+  if(l.website&&!/^https?:\/\/[^\s]+$/i.test(l.website))return false;
+  const bIds=new Set(),labels=new Set();
+  for(const b of l.boards){
+   if(!b||!Number.isInteger(b.id)||b.id<1||b.id>128||bIds.has(b.id)||!['Steel tip','Soft tip'].includes(b.dartType)||!str(b.label,100)||!b.label.trim()||labels.has(b.label.trim().toLowerCase())||!str(b.type,100)||!b.type.trim()||!str(b.model,150)||!str(b.platform,100)||typeof b.enabled!=='boolean')return false;
+   bIds.add(b.id);labels.add(b.label.trim().toLowerCase());
+  }
+ }
+ return true;
+}
+export function getLocation(state,e){return (state.locations||[]).find(l=>l.id===e.locationId)}
+export function boardPool(state,e){
+ if(!e.locationId)return (state.boards[state.org]??Array.from({length:8},(_,i)=>i+1)).map(id=>({id,label:'Board '+id}));
+ const l=getLocation(state,e);
+ return l?.active?l.boards.filter(b=>b.enabled&&b.dartType===e.equipment):[];
+}
+export function boardKey(e,id){return JSON.stringify([e.locationId||null,id])}
+export function boardLabel(state,e,id){return boardPool(state,e).find(b=>b.id===id)?.label||'Board '+id}
+export function validLocationForEvent(state,e){
+ if(e.locationId===undefined||e.locationId===null||e.locationId==='')return true;
+ return typeof e.locationId==='string'&&!!getLocation(state,e)&&['Steel tip','Soft tip'].includes(e.equipment);
+}
