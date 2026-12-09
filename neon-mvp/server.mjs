@@ -156,6 +156,7 @@ const server=http.createServer(async(req,res)=>{
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
       let merged;try{merged=mergeWorkspace(prior?.state,data.state,org.name,org.access,same)}catch(e){throw error(403,e.message)}
       if(!validateWorkspace(merged,org.name))throw error(400,'Invalid workspace');
+      if(merged.events.some(e=>!prior?.state?.events.some(x=>x.id===e.id)&&!e.draftId))throw error(422,'Launch new competitions from registration.');
       const state=JSON.stringify(merged);
       await verifyPlayerRefs(db,org,prior?.state,merged);
       if(!validateSnapshotMatchChanges(prior?.state,merged,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
