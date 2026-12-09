@@ -11,7 +11,7 @@ export function validateLocations(locations){
   if(l.website&&!/^https?:\/\/[^\s]+$/i.test(l.website))return false;
   const bIds=new Set(),labels=new Set();
   for(const b of l.boards){
-   if(!b||!Number.isInteger(b.id)||b.id<1||b.id>128||bIds.has(b.id)||!['Steel tip','Soft tip'].includes(b.dartType)||!str(b.label,100)||!b.label.trim()||labels.has(b.label.trim().toLowerCase())||!str(b.type,100)||!b.type.trim()||!str(b.model,150)||!str(b.platform,100)||typeof b.enabled!=='boolean')return false;
+   if(!b||!Number.isInteger(b.id)||b.id<1||b.id>128||bIds.has(b.id)||!['Steel tip','Soft tip'].includes(b.dartType)||!str(b.label,100)||!b.label.trim()||labels.has(b.label.trim().toLowerCase())||!str(b.type,100)||!b.type.trim()||(b.manufacturer!==undefined&&!str(b.manufacturer,100))||!str(b.model,150)||!str(b.platform,100)||typeof b.enabled!=='boolean')return false;
    bIds.add(b.id);labels.add(b.label.trim().toLowerCase());
   }
  }

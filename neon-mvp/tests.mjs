@@ -344,3 +344,24 @@ test('external evidence never fills missing metrics or overwrites a legacy ratin
  const q=evidenceSummary(p);assert.equal(q.ppd.estimate,32);assert.equal(q.ppd.max,60);assert.equal(q.mpr.count,1);assert.equal(p.combined,99);
  assert.equal(evidenceSummary({}).ppd.estimate,null);
 });
+
+import {equipmentOptions,equipmentValue,customChoice} from './equipment.mjs';
+import {fixtureSchedule,validateFixtureOverrides,setFixtureSchedule} from './league.mjs';
+test('equipment dropdowns preserve legacy values, custom values and optional manufacturer',()=>{
+ assert.ok(equipmentOptions('type','Bristle').includes('Bristle'));
+ assert.ok(equipmentOptions('model','G3').includes('G3'));
+ assert.ok(equipmentOptions('platform','BullShooter').includes('BullShooter'));
+ assert.equal(equipmentValue(customChoice,' Custom cabinet ',100,true),'Custom cabinet');
+ assert.throws(()=>equipmentValue(customChoice,'',100,true));
+ const l=venue();l.boards[0].manufacturer='Arachnid';assert.ok(validateLocations([l]));
+ l.boards[0].manufacturer=123;assert.equal(validateLocations([l]),false);
+});
+test('league fixture override can be edited before play and is locked after board assignment',()=>{
+ const e=mk(4,'single','SCD','League');e.date='2027-01-01';e.leagueSheet={playAll:false,winPoints:2,lineupSizes:[1],roundIntervalDays:7};
+ const m=e.matches[0],w=workspace(e);assert.ok(validateWorkspace(w,'SCD'));
+ setFixtureSchedule(e,m,'2027-01-15','19:30');assert.deepEqual(fixtureSchedule(e,m),{date:'2027-01-15',startTime:'19:30'});assert.ok(validateWorkspace(w,'SCD'));
+ assert.throws(()=>setFixtureSchedule(e,m,'2027-02-30','19:30'));assert.throws(()=>setFixtureSchedule(e,m,'2027-01-15','25:00'));
+ m.board=1;assert.throws(()=>setFixtureSchedule(e,m,'2027-01-20',''));
+ const changed=structuredClone(w);changed.events[0].fixtureOverrides[m.id].date='2027-01-20';assert.equal(validateTransition(w,changed),false);
+ const bad=structuredClone(e);bad.fixtureOverrides.UNKNOWN={date:'2027-01-15',startTime:''};assert.equal(validateFixtureOverrides(bad),false);
+});

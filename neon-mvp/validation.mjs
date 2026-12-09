@@ -1,5 +1,5 @@
 import {validateMajorEvents,validateMajorTransition,validStartTime} from './major.mjs';
-import {validateLeagueSheet,validateLineup} from './league.mjs';
+import {validateLeagueSheet,validateLineup,validateFixtureOverrides,validateFixtureTransition} from './league.mjs';
 import {validateSeries,validateSeriesTransition} from './series.mjs';
 import {validateDirector,validPlayerRef} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
@@ -14,7 +14,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
  ensure(e.published===undefined||typeof e.published==='boolean');
  ensure(Array.isArray(e.entries)&&e.entries.length>=2&&e.entries.length<=128&&Array.isArray(e.matches)&&e.matches.length<=10000);
  ensure(e.mode==='League'?e.format==='roundrobin':['single','double'].includes(e.format));
- ensure(validStartTime(e.startTime));validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
+ ensure(validStartTime(e.startTime)&&validateFixtureOverrides(e));validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
  const ids=new Set(),people=new Set();
  for(const x of e.entries){
   ensure(record(x)&&id(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=512&&Array.isArray(x.members)&&x.members.length>=(e.mode==='League'?5:1)&&x.members.length<=256);
@@ -87,7 +87,7 @@ export function validateTransition(previous,next){
  const locked=['id','org','mode','name','venue','date','startTime','kind','series','division','equipment','draw','format','rules','matchPlan','leagueSheet','majorId','locationId','draftId','entries','fee','added','deduction','created'];
  for(const old of previous.events){
   const e=next.events.find(x=>x.id===old.id);
-  if(!e||locked.some(k=>!same(old[k],e[k])))return false;
+  if(!e||locked.some(k=>!same(old[k],e[k]))||!validateFixtureTransition(old,e,same))return false;
   for(const m of old.matches){
    const priorSets=m.completedGames??[];
    const later=e.matches.find(x=>x.id===m.id);
