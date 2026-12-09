@@ -1,5 +1,6 @@
-import {champion,placements,name} from './engine.mjs';
+import {champion,placements,name,entry} from './engine.mjs';
 const normalize=s=>s.trim().toLowerCase();
+export const seriesIdentity=x=>x.memberRefs?.[0]||'name:'+normalize(x.name);
 const key=(org,series)=>org+'|'+series;
 export const defaultBands=()=>[{through:1,points:100},{through:2,points:75},{through:4,points:55},{through:8,points:35},{through:16,points:20},{through:32,points:10},{through:128,points:5}];
 export function defaultPolicy(state,series){return {threshold:state.series[key(state.org,series)]??200,minQualifiers:1,bands:defaultBands(),dates:[]}}
@@ -16,7 +17,7 @@ export function seriesRows(state,series){
  const p=policyFor(state,series),rows=new Map();
  for(const e of state.events.filter(e=>e.org===state.org&&e.series===series&&e.kind==='qualifier'&&champion(e))){
   for(const place of placements(e)){
-   const n=name(e,place.id),id=normalize(n),r=rows.get(id)??{name:n,played:0,points:0,wins:0};
+   const n=name(e,place.id),x=entry(e,place.id),id=seriesIdentity(x),r=rows.get(id)??{name:n,identityKey:id,playerRef:x.memberRefs?.[0]??null,played:0,points:0,wins:0};
    r.played++;r.points+=p.bands.find(b=>place.rank<=b.through)?.points??0;r.wins+=place.rank===1?1:0;rows.set(id,r);
   }
  }
@@ -46,8 +47,8 @@ export function validateSeriesTransition(previous,next,same){
   if(!e.series||!next.seriesPolicies?.[key(next.org,e.series)])return false;
   if(previous.events.some(x=>x.series===e.series&&x.kind==='series_final'))return false;
   if(e.kind==='series_final'){
-   const eligible=new Set(seriesRows(previous,e.series).filter(r=>r.eligible).map(r=>normalize(r.name)));
-   if(e.entries.some(x=>!eligible.has(normalize(x.name))))return false;
+   const eligible=new Set(seriesRows(previous,e.series).filter(r=>r.eligible).map(r=>r.identityKey));
+   if(e.entries.some(x=>!eligible.has(seriesIdentity(x))))return false;
   }
  }
  return true;
