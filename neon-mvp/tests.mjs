@@ -208,3 +208,7 @@ test('major event scopes child tournaments, dates and location',()=>{
  const n=structuredClone(w);n.majorEvents[0].name='Other';assert.equal(validateMajorTransition(w,n,isDeepStrictEqual),false);
  finishAll(e);const q=majorSummary(w,g.id);assert.equal(q.children.length,1);assert.equal(q.completed,3);assert.equal(q.entries,4);
 });
+
+test('directory references survive blind draws and reject changed player reference at launch',()=>{
+ const d=draft('blind');d.registrations.forEach((r,i)=>{r.checked=true;r.paid=true;r.playerRef='legacy:P'+i});const e=mk(3,'single');const {registrations,launchedEventId,id,...c}=d;Object.assign(e,c,{draftId:d.id});let n=0;e.entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,()=>String(++n),x=>[...x]);e.matches=buildBracket(e.entries.map(x=>x.id),e.format);settle(e);d.launchedEventId=e.id;const w={...workspace(e),drafts:[d],templates:[]};assert.ok(validateWorkspace(w,'SCD'));const wrong=structuredClone(w);wrong.events[0].entries[0].memberRefs[0]='legacy:other';assert.equal(validateWorkspace(wrong,'SCD'),false);
+});
