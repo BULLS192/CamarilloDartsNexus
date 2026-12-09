@@ -47,9 +47,17 @@ export function validateSeriesTransition(previous,next,same){
   if(!e.series||!next.seriesPolicies?.[key(next.org,e.series)])return false;
   if(previous.events.some(x=>x.series===e.series&&x.kind==='series_final'))return false;
   if(e.kind==='series_final'){
+   if(!finalReadiness(previous,e.series).ready)return false;
    const eligible=new Set(seriesRows(previous,e.series).filter(r=>r.eligible).map(r=>r.identityKey));
    if(e.entries.some(x=>!eligible.has(seriesIdentity(x))))return false;
   }
  }
  return true;
+}
+
+export function finalReadiness(state,series){
+ const qualifiers=state.events.filter(e=>e.org===state.org&&e.series===series&&e.kind==='qualifier');
+ const pending=qualifiers.filter(e=>!champion(e));
+ const dates=policyFor(state,series).dates.filter(date=>!qualifiers.some(e=>e.date===date&&champion(e)));
+ return {ready:pending.length===0&&dates.length===0&&seriesRows(state,series).filter(r=>r.eligible).length>=2,pending:pending.length,missingDates:dates};
 }

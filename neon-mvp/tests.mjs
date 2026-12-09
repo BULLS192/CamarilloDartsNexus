@@ -285,3 +285,33 @@ test('mixed bracket winners across seeded fields preserve elimination and placem
  assert.ok(champion(e));assert.equal(new Set(placements(e).map(p=>p.id)).size,n);assert.ok(validateWorkspace(workspace(e),'SCD'));
  }
 });
+
+import {competitionProfiles,sourceEvidence} from './profiles.mjs';
+import {finalReadiness} from './series.mjs';
+import {fixtureDate} from './league.mjs';
+import {updateDraftSchedule,validDate} from './director.mjs';
+test('confirmed profiles aggregate linked refs, isolate guests and exclude walkovers',()=>{
+ const a=mk(4,'single');a.entries[0].memberRefs=['nexus:123'];finishAll(a);
+ const b=structuredClone(a);b.id='event2';
+ const w={...workspace(a),events:[a,b]};const rows=competitionProfiles(w);
+ assert.equal(rows.find(r=>r.ref==='nexus:123').events,2);
+ assert.equal(rows.filter(r=>r.name==='Player 1').length,2);
+ const c=mk(2,'single');c.id='walk';recordWalkover(c,c.matches[0],c.entries[0].id,'no_show');
+ assert.deepEqual(competitionProfiles(workspace(c)),[]);
+ assert.equal(sourceEvidence({bullshooter_ppd:'22.4',edc_mpr:'2.6',toc_ppd:null}).length,2);
+});
+test('championship final requires completed qualifiers on every scheduled date',()=>{
+ const e=mk(4,'single');Object.assign(e,{kind:'qualifier',series:'City',draw:'singles',date:'2027-01-01'});
+ const w=workspace(e),p=defaultPolicy(w,'City');p.threshold=50;p.dates=['2027-01-01','2027-02-01'];w.seriesPolicies={'SCD|City':p};
+ assert.equal(finalReadiness(w,'City').ready,false);finishAll(e);assert.deepEqual(finalReadiness(w,'City').missingDates,['2027-02-01']);
+ const e2=structuredClone(e);e2.id='q2';e2.date='2027-02-01';w.events.push(e2);assert.ok(finalReadiness(w,'City').ready);
+});
+test('league fixture dates cross month and year in UTC, not browser timezone',()=>{
+ const e=mk(4,'single','SCD','League');e.date='2026-12-29';e.leagueSheet={roundIntervalDays:7};
+ assert.equal(fixtureDate(e,{round:2}),'2027-01-05');assert.equal(fixtureDate({...e,date:''},{round:2}),null);
+});
+test('draft schedule edits are date-validated and locked after launch',()=>{
+ const d=draft();assert.equal(validDate('2027-02-30'),false);
+ assert.equal(updateDraftSchedule(d,'2027-02-28','18:30',null,'').date,'2027-02-28');
+ assert.throws(()=>updateDraftSchedule({...d,launchedEventId:'x'},'2027-02-28','18:30',null,''));
+});

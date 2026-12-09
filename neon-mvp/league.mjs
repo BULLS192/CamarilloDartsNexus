@@ -1,7 +1,11 @@
 import {entrants,entry,matchRules} from './engine.mjs';
+export function fixtureDate(e,m){
+ if(!e.date||!e.leagueSheet?.roundIntervalDays||!Number.isInteger(m.round)||m.round<1)return null;
+ const d=new Date(e.date+'T00:00:00Z');if(Number.isNaN(d.valueOf()))return null;d.setUTCDate(d.getUTCDate()+(m.round-1)*e.leagueSheet.roundIntervalDays);return d.toISOString().slice(0,10);
+}
 export function validateLeagueSheet(sheet,plan,mode){
  if(sheet===undefined)return true;
- return mode==='League'&&!!sheet&&typeof sheet.playAll==='boolean'&&Number.isInteger(sheet.winPoints)&&sheet.winPoints>=1&&sheet.winPoints<=100&&Array.isArray(sheet.lineupSizes)&&sheet.lineupSizes.length===plan.length&&sheet.lineupSizes.every(n=>Number.isInteger(n)&&n>=1&&n<=5);
+ return mode==='League'&&!!sheet&&typeof sheet.playAll==='boolean'&&Number.isInteger(sheet.winPoints)&&sheet.winPoints>=1&&sheet.winPoints<=100&&Array.isArray(sheet.lineupSizes)&&(sheet.roundIntervalDays===undefined||Number.isInteger(sheet.roundIntervalDays)&&sheet.roundIntervalDays>=1&&sheet.roundIntervalDays<=90)&&sheet.lineupSizes.length===plan.length&&sheet.lineupSizes.every(n=>Number.isInteger(n)&&n>=1&&n<=5);
 }
 export function validateLineup(e,m,lineup){
  if(!e.leagueSheet)return lineup===undefined;
