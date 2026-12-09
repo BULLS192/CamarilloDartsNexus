@@ -1,3 +1,4 @@
+import {validateLineup} from './league.mjs';
 import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize} from './engine.mjs';
 import {boardPool,boardKey} from './locations.mjs';
 const fail=m=>{throw Error(m)};
@@ -20,7 +21,10 @@ export function applyMatchCommand(state,c){
  switch(c.action){
   case 'assign':assign();message='Board assigned.';break;
   case 'release':delete m.board;message='Board released.';break;
-  case 'start':assign();startMatch(e,m);message='Match ready.';break;
+  case 'start':{
+   if(!m.game&&e.leagueSheet){if(!validateLineup(e,m,c.input?.lineup))fail('Select a valid lineup for every set.');m.lineup=c.input.lineup;}
+   assign();startMatch(e,m);message='Match ready.';break;
+  }
   case 'visit':{
    if(!m.game||!m.board)fail('Assign and start the match first.');
    const r=addVisit(m.game,c.input);message=r.bust?'Bust — original score restored':r.won?'Leg won!':'Visit recorded';break;
@@ -33,13 +37,13 @@ export function applyMatchCommand(state,c){
  return {message,finished:Boolean(m.result),matchVersion:m.commandVersion};
 }
 export function sameMatchState(a,b,same){
- return ['board','game','result','completedGames','commandVersion'].every(k=>same(a[k],b[k]));
+ return ['board','game','result','completedGames','lineup','commandVersion'].every(k=>same(a[k],b[k]));
 }
 export function validateSnapshotMatchChanges(previous,next,same){
- if(!previous)return next.events.every(e=>e.matches.every(m=>!m.board&&!m.game&&!m.completedGames&&!m.commandVersion&&(!m.result||m.result.bye||m.result.skip)));
+ if(!previous)return next.events.every(e=>e.matches.every(m=>!m.board&&!m.game&&!m.completedGames&&!m.lineup&&!m.commandVersion&&(!m.result||m.result.bye||m.result.skip)));
  for(const e of next.events){
   const old=previous.events.find(x=>x.id===e.id);
-  if(!old){if(e.matches.some(m=>m.board||m.game||m.completedGames||m.commandVersion||(m.result&&!m.result.bye&&!m.result.skip)))return false;continue;}
+  if(!old){if(e.matches.some(m=>m.board||m.game||m.completedGames||m.lineup||m.commandVersion||(m.result&&!m.result.bye&&!m.result.skip)))return false;continue;}
   if(e.matches.length!==old.matches.length||e.matches.some((m,i)=>!sameMatchState(old.matches[i],m,same)))return false;
  }
  return true;
