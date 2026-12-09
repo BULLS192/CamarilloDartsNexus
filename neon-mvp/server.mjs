@@ -32,6 +32,15 @@ async function identity(req){
   if(!orgs.length)throw error(403,'NEXUS MVP currently requires an existing organization Owner assignment');
   return {person,orgs};
 }
+async function verifyPlayerRefs(db,org,prior,next){
+ const old=new Map((prior?.drafts??[]).flatMap(d=>d.registrations.map(r=>[d.id+'|'+r.id,r])));
+ const fresh=(next.drafts??[]).flatMap(d=>d.registrations.filter(r=>r.playerRef&&(!old.has(d.id+'|'+r.id)||old.get(d.id+'|'+r.id).playerRef!==r.playerRef||old.get(d.id+'|'+r.id).label!==r.label)));
+ if(!fresh.length)return;
+ const {rows}=await db.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND NOT p.is_test",[org.id]);
+ const names=new Map(rows.map(p=>['nexus:'+p.nexus_id,p.display_name]));
+ if(org.name==='Camarillo Darts'){const r=await db.query('SELECT player_id,display_name FROM nexus_legacy.player_directory');for(const p of r.rows)names.set('legacy:'+p.player_id,p.display_name);}
+ if(fresh.some(r=>!names.has(r.playerRef)||names.get(r.playerRef)!==r.label))throw error(422,'Player reference must match an authorized directory entry.');
+}
 const publicOrigin='https://nexus.omnidite.com';
 const server=http.createServer(async(req,res)=>{
   const origin=req.headers.origin;
@@ -134,6 +143,7 @@ const server=http.createServer(async(req,res)=>{
       await db.query('BEGIN');
       const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
+      await verifyPlayerRefs(db,org,prior?.state,data.state);
       if(!validateSnapshotMatchChanges(prior?.state,data.state,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
       if(!validateTransition(prior?.state,data.state))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
       const result=data.revision===0?
