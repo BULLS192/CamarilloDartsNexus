@@ -1,6 +1,8 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual as same} from 'node:util';
+import {applyMatchCommand,validateSnapshotMatchChanges} from './match-commands.mjs';
 import pg from 'pg';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {validateWorkspace,validateTransition} from './validation.mjs';
@@ -36,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
   if(origin===publicOrigin){
     res.setHeader('Access-Control-Allow-Origin',publicOrigin);
     res.setHeader('Vary','Origin');
-    res.setHeader('Access-Control-Allow-Methods','GET, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods','GET, PUT, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
     res.setHeader('Access-Control-Max-Age','600');
   }
@@ -51,7 +53,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.4.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.6.0'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -73,6 +75,34 @@ const server=http.createServer(async(req,res)=>{
       ]);
       return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows});
     }
+    const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
+    if(req.method==='POST'&&scoreMatch){
+      const org=user.orgs.find(o=>o.id===scoreMatch[1]);
+      if(!org)throw error(403,'No access to this organization');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const cmd=await body(req);
+      if(!cmd||!uuid.test(cmd.operationId)||typeof cmd.eventId!=='string'||cmd.eventId.length>150||typeof cmd.matchId!=='string'||cmd.matchId.length>150||!['start','assign','release','visit','undo','confirm'].includes(cmd.action))throw error(400,'Invalid score command');
+      const requestHash=createHash('sha256').update(JSON.stringify(cmd)).digest('hex');
+      const db=await pool.connect();
+      try{
+        await db.query('BEGIN');
+        const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
+        if(!w)throw error(404,'Create a competition first');
+        const {rows:[existing]}=await db.query('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations WHERE organization_id=$1 AND operation_id=$2',[org.id,cmd.operationId]);
+        if(existing){
+          if(existing.actor_id!==user.person.id||existing.request_hash!==requestHash)throw error(409,'Operation ID already used');
+          await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:w.state,...existing.result,duplicate:true});
+        }
+        let result;try{result=applyMatchCommand(w.state,cmd)}catch(e){throw error(409,e.message)}
+        if(!validateWorkspace(w.state,org.name))throw error(422,'Match command failed integrity checks');
+        const state=JSON.stringify(w.state);
+        const {rows:[updated]}=await db.query('UPDATE nexus_mvp.workspaces SET state=$2::jsonb,revision=revision+1,updated_by=$3,updated_at=now() WHERE organization_id=$1 RETURNING revision::text',[org.id,state,user.person.id]);
+        const revision=Number(updated.revision);
+        await db.query('INSERT INTO nexus_mvp.workspace_audit(organization_id,revision,actor_id,state_sha256) VALUES($1,$2,$3,$4)',[org.id,revision,user.person.id,createHash('sha256').update(state).digest('hex')]);
+        await db.query('INSERT INTO nexus_mvp.match_operations(organization_id,operation_id,actor_id,event_id,match_id,action,request_hash,revision,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',[org.id,cmd.operationId,user.person.id,cmd.eventId,cmd.matchId,cmd.action,requestHash,revision,JSON.stringify(result)]);
+        await db.query('COMMIT');return send(res,200,{revision,state:w.state,...result});
+      }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+    }
     const match=path.match(/^\/api\/workspace\/([0-9a-f-]+)$/i);
     if(!match||!uuid.test(match[1]))return send(res,404,{error:'Not found'});
     const org=user.orgs.find(o=>o.id===match[1]);
@@ -92,6 +122,7 @@ const server=http.createServer(async(req,res)=>{
       await db.query('BEGIN');
       const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
+      if(!validateSnapshotMatchChanges(prior?.state,data.state,same))throw error(422,'Use the match scoring controls to change board assignments and results. Refresh NEXUS if you are using an older release.');
       if(!validateTransition(prior?.state,data.state))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
       const result=data.revision===0?
         await db.query('INSERT INTO nexus_mvp.workspaces(organization_id,revision,state,updated_by) VALUES($1,1,$2::jsonb,$3) ON CONFLICT(organization_id) DO NOTHING RETURNING revision::text',[org.id,state,user.person.id]):
