@@ -14,7 +14,8 @@ let db=defaults(),screen='overview',scoreContext=null,entryMode='total',entered=
 let authClient=null,me=null,activeOrg=null,revision=0,queue=Promise.resolve(),syncBlocked=false,switching=false,readyCloud=false,pendingSaves=0,catalog=null,catalogError='',catalogRequest=0,locationDraft=null,selectedDraft=null,commandBusy=false,refreshBusy=false;
 function syncMessage(message){$('#syncStatus').textContent=message}
 function authMessage(message){$('#authMessage').textContent=message}
-const API_ORIGIN=location.origin==='https://nexus.omnidite.com'?'https://nexus-neon-mvp.onrender.com':location.origin;
+// API follows the deployed module, so direct custom-domain hosting is same-origin.
+const API_ORIGIN=new URL(import.meta.url).origin;
 async function api(path,options={}){
  const t=await authClient.token();
  if(t.error||!t.data?.token)throw Error('Your sign-in expired. Sign in again.');
