@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import pg from 'pg';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
-import {validateWorkspace} from './validation.mjs';
+import {validateWorkspace,validateTransition} from './validation.mjs';
 
 const {DATABASE_URL,NEON_AUTH_BASE_URL,NEON_AUTH_JWKS_URL}=process.env;
 if(!DATABASE_URL||!NEON_AUTH_BASE_URL||!NEON_AUTH_JWKS_URL)throw Error('Missing server environment configuration');
@@ -51,7 +51,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.2.1'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.3.0'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -61,6 +61,18 @@ const server=http.createServer(async(req,res)=>{
     if(!path.startsWith('/api/'))return send(res,404,{error:'Not found'});
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const catalogMatch=path.match(/^\/api\/catalog\/([0-9a-f-]+)$/i);
+    if(req.method==='GET'&&catalogMatch){
+      const org=user.orgs.find(o=>o.id===catalogMatch[1]);
+      if(!org)throw error(403,'No access to this organization');
+      const [players,venues,competitions,templates]=await Promise.all([
+        pool.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND p.is_test=false ORDER BY p.display_name,p.nexus_id",[org.id]),
+        pool.query("SELECT DISTINCT v.id,v.name,v.city,v.state FROM nexus_import.nexus_venues v JOIN nexus_import.nexus_organization_venues ov ON ov.venue_id=v.id WHERE ov.organization_id=$1 AND v.status='active' ORDER BY v.name",[org.id]),
+        pool.query("SELECT id,name,competition_type,competition_mode,dart_type,status FROM nexus_import.nexus_competitions WHERE organization_id=$1 ORDER BY name",[org.id]),
+        pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
+      ]);
+      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows});
+    }
     const match=path.match(/^\/api\/workspace\/([0-9a-f-]+)$/i);
     if(!match||!uuid.test(match[1]))return send(res,404,{error:'Not found'});
     const org=user.orgs.find(o=>o.id===match[1]);
@@ -78,6 +90,9 @@ const server=http.createServer(async(req,res)=>{
     const db=await pool.connect();
     try{
       await db.query('BEGIN');
+      const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
+      if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');
+      if(!validateTransition(prior?.state,data.state))throw error(422,'Competition rules, entrants and confirmed results are locked. Corrections require an audited workflow.');
       const result=data.revision===0?
         await db.query('INSERT INTO nexus_mvp.workspaces(organization_id,revision,state,updated_by) VALUES($1,1,$2::jsonb,$3) ON CONFLICT(organization_id) DO NOTHING RETURNING revision::text',[org.id,state,user.person.id]):
         await db.query('UPDATE nexus_mvp.workspaces SET revision=revision+1,state=$2::jsonb,updated_by=$3,updated_at=now() WHERE organization_id=$1 AND revision=$4 RETURNING revision::text',[org.id,state,user.person.id,data.revision]);
