@@ -18,13 +18,13 @@ function finalize(e,m){
  if(plan.length===1){m.result={winner:ids[p],loser:ids[1-p],legs:[...m.game.legs]};}
  else{
   const score=setScore(m),target=Math.ceil(plan.length/2);
-  if(score[p]<target){m.completedGames??=[];m.completedGames.push(m.game);if(m.completedGames.length>=plan.length)fail('Invalid set sequence.');m.game=newGame(plan[m.completedGames.length]);return false;}
+  if(e.leagueSheet?.playAll?(m.completedGames??[]).length+1<plan.length:score[p]<target){m.completedGames??=[];m.completedGames.push(m.game);if(m.completedGames.length>=plan.length)fail('Invalid set sequence.');m.game=newGame(plan[m.completedGames.length]);return false;}
   const games=[...(m.completedGames||[]),m.game],legs=games.reduce((a,g)=>[a[0]+g.legs[0],a[1]+g.legs[1]],[0,0]);
-  m.result={winner:ids[p],loser:ids[1-p],legs,sets:score};
+  p=score[0]>score[1]?0:1;m.result={winner:ids[p],loser:ids[1-p],legs,sets:score};
  }
  delete m.board;settle(e);return true;
 }
-function standings(e){let rows=e.entries.map(x=>({id:x.id,name:x.name,played:0,wins:0,losses:0,legsFor:0,legsAgainst:0,points:0}));for(let m of e.matches){if(!m.result||m.result.bye||m.result.skip)continue;let w=rows.find(x=>x.id===m.result.winner),l=rows.find(x=>x.id===m.result.loser);if(!w||!l)continue;w.played++;l.played++;w.wins++;l.losses++;w.points+=2;let ids=entrants(e,m),wl=m.result.legs||[0,0];let wi=ids.indexOf(w.id);w.legsFor+=wl[wi];w.legsAgainst+=wl[1-wi];l.legsFor+=wl[1-wi];l.legsAgainst+=wl[wi]}return rows.sort((a,b)=>b.points-a.points||(b.legsFor-b.legsAgainst)-(a.legsFor-a.legsAgainst)||a.name.localeCompare(b.name))}
+function standings(e){let rows=e.entries.map(x=>({id:x.id,name:x.name,played:0,wins:0,losses:0,legsFor:0,legsAgainst:0,points:0}));for(let m of e.matches){if(!m.result||m.result.bye||m.result.skip)continue;let w=rows.find(x=>x.id===m.result.winner),l=rows.find(x=>x.id===m.result.loser);if(!w||!l)continue;w.played++;l.played++;w.wins++;l.losses++;w.points+=e.leagueSheet?.winPoints??2;let ids=entrants(e,m),wl=m.result.legs||[0,0];let wi=ids.indexOf(w.id);w.legsFor+=wl[wi];w.legsAgainst+=wl[1-wi];l.legsFor+=wl[1-wi];l.legsAgainst+=wl[wi]}return rows.sort((a,b)=>b.points-a.points||(b.legsFor-b.legsAgainst)-(a.legsFor-a.legsAgainst)||a.name.localeCompare(b.name))}
 function placements(e){let c=champion(e);if(!c)return [];let played=e.matches.filter(m=>m.result&&!m.result.bye&&!m.result.skip),eliminated=new Set(),groups=[[c]];for(let m of played.slice().reverse()){let id=m.result.loser;if(id===c||eliminated.has(id))continue;if(e.format==='double'&&played.filter(x=>x.result.loser===id).length<2)continue;eliminated.add(id);let key=m.stage+'-'+m.round;let g=groups.find(x=>x.key===key);if(!g){g=[];g.key=key;groups.push(g)}g.push(id)}let rank=1;return groups.flatMap(g=>{let r=rank;rank+=g.length;return g.map(id=>({id,rank:r}))})}
 
 export {resolve,sides,shuffle,buildBracket,settle,ready,champion,entry,name,entrants,fixtures,value,checkout,dartLabel,TARGETS,validateRules,newGame,addVisit,undoVisit,avg,finalize,standings,placements};
