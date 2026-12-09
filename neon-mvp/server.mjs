@@ -1,3 +1,4 @@
+import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
 import {authorizedProfiles} from './profiles.mjs';
@@ -68,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.25.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.26.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -101,6 +102,14 @@ const server=http.createServer(async(req,res)=>{
         pool.query('SELECT a.event_id,a.match_id,a.action,a.revision::text,a.created_at,p.display_name AS actor FROM nexus_mvp.match_operations a JOIN nexus_import.nexus_people p ON p.id=a.actor_id WHERE a.organization_id=$1 ORDER BY a.revision DESC LIMIT 100',[org.id])]);
       return send(res,200,{revisions:revisions.rows,operations:operations.rows});
     }
+    const tocLink=path.match(/^\/api\/toc-link\/([0-9a-f-]+)$/i);
+    if(req.method==='POST'&&tocLink){
+      const org=user.orgs.find(o=>o.id===tocLink[1]&&o.name==='Camarillo Darts'&&o.access.manager);if(!org)throw error(403,'Camarillo management access required');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const x=await body(req);if(!validTocLinkInput(x))throw error(400,'Select exact player IDs and explicitly confirm the match');
+      const {rows:[link]}=await pool.query("INSERT INTO nexus_mvp.confirmed_toc_links(player_id,toc_id,source,actor_id) SELECT p.player_id,t.toc_id,'manual_confirmed',$3 FROM nexus_legacy.player_directory p CROSS JOIN nexus_legacy.toc_directory t WHERE p.player_id=$1 AND t.toc_id=$2 ON CONFLICT DO NOTHING RETURNING player_id,toc_id,confirmed_at",[x.playerId,x.tocId,user.person.id]);
+      if(!link)throw error(409,'Player or TOC identity already linked, or record no longer exists. No link changed.');return send(res,200,link);
+    }
     const tocSearch=path.match(/^\/api\/toc\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&tocSearch){
       const org=user.orgs.find(o=>o.id===tocSearch[1]&&o.name==='Camarillo Darts'&&!o.access.readOnly);
@@ -123,7 +132,8 @@ const server=http.createServer(async(req,res)=>{
       ]);
       const legacy=org.name==='Camarillo Darts'?await pool.query('SELECT * FROM nexus_legacy.player_directory ORDER BY display_name,player_id'): {rows:[]};
       const ratings=org.name==='Camarillo Darts'?await pool.query('SELECT * FROM nexus_legacy.rating_directory ORDER BY captured_at DESC,player_id'): {rows:[]};
-      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows,legacyPlayers:legacy.rows,ratingHistory:ratings.rows});
+      const links=org.name==='Camarillo Darts'?await pool.query('SELECT l.player_id,l.toc_id,l.source,l.confirmed_at,t.ppd,t.mpr,t.last_seen_at FROM nexus_mvp.confirmed_toc_links l JOIN nexus_legacy.toc_directory t USING(toc_id)'):{rows:[]};
+      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows,legacyPlayers:mergeTocEvidence(legacy.rows,links.rows),ratingHistory:ratings.rows});
     }
     const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
     if(req.method==='POST'&&scoreMatch){

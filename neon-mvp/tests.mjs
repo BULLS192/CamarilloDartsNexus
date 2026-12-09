@@ -470,3 +470,11 @@ test('withdrawal is rejected after play starts and cannot be forged through snap
  withdrawEntry(e,m,id);assert.equal(validateSnapshotMatchChanges(before,w,isDeepStrictEqual),false);
  const other=e.matches.find(x=>ready(e,x));startMatch(e,other);assert.throws(()=>withdrawEntry(e,other,entrants(e,other)[0]));
 });
+
+import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
+test('TOC manual reconciliation requires exact IDs and explicit confirmation, preserves legacy metrics',()=>{
+ assert.ok(validTocLinkInput({playerId:'P1',tocId:'T1',confirmed:true}));assert.equal(validTocLinkInput({playerId:'P1',tocId:'T1',confirmed:false}),false);
+ const rows=[{player_id:'P1',toc_ppd:20,edc_ppd:21},{player_id:'P2',toc_ppd:null},{player_id:'P3',toc_ppd:17}];
+ const out=mergeTocEvidence(rows,[{player_id:'P1',toc_id:'T1',source:'legacy_confirmed',ppd:25},{player_id:'P2',toc_id:'T2',source:'manual_confirmed',ppd:23,mpr:2.3}]);
+ assert.equal(out[0].toc_ppd,20);assert.equal(out[0].edc_ppd,21);assert.equal(out[1].toc_ppd,23);assert.equal(out[2].toc_id,undefined);assert.equal(rows[1].toc_ppd,null);
+});

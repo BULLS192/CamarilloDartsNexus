@@ -1,0 +1,2 @@
+export function validTocLinkInput(x){return x&&typeof x.playerId==='string'&&x.playerId.length>0&&x.playerId.length<=150&&typeof x.tocId==='string'&&x.tocId.length>0&&x.tocId.length<=150&&x.confirmed===true;}
+export function mergeTocEvidence(players,links){const byId=new Map(links.map(x=>[x.player_id,x]));return players.map(p=>{const l=byId.get(p.player_id);if(!l)return p;return {...p,toc_id:l.toc_id,toc_link_source:l.source,toc_link_confirmed_at:l.confirmed_at,...(l.source==='manual_confirmed'?{toc_ppd:l.ppd,toc_mpr:l.mpr,toc_last_seen_at:l.last_seen_at}:{})};});}
