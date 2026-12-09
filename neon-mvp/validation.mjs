@@ -1,3 +1,4 @@
+import {validateSeries,validateSeriesTransition} from './series.mjs';
 import {validateDirector} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules} from './engine.mjs';
@@ -58,7 +59,7 @@ export function validateWorkspace(state,org){
   ensure(record(state.boards)&&Object.keys(state.boards).every(k=>k===org)&&record(state.series)&&Object.entries(state.series).every(([k,v])=>k.startsWith(org+'|')&&Number.isInteger(v)&&v>0));
   const boards=state.boards[org]??Array.from({length:8},(_,i)=>i+1);
   ensure(Array.isArray(boards)&&boards.length>=1&&boards.length<=64&&boards.every((b,i)=>b===i+1));
-  ensure(validateLocations(state.locations??[])&&validateDirector(state));
+  ensure(validateLocations(state.locations??[])&&validateDirector(state)&&validateSeries(state));
   const ids=new Set(),usedBoards=new Set(),usedPeople=new Set();
   for(const e of state.events){ensure(!ids.has(e?.id));verifyEvent(e,org,state,usedBoards,usedPeople);ids.add(e.id)}
   return state.selected===null||ids.has(state.selected);
@@ -66,6 +67,7 @@ export function validateWorkspace(state,org){
 }
 // Lock entrant order, game format, and previously confirmed results. Corrections require a separate audited workflow.
 export function validateTransition(previous,next){
+ if(!validateSeriesTransition(previous,next,same))return false;
  if(!previous)return true;
  for(const d of previous.drafts??[]){if(d.launchedEventId&&!same(d,(next.drafts??[]).find(x=>x.id===d.id)))return false;}
  for(const old of previous.events){
