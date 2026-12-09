@@ -1,3 +1,4 @@
+import {validStartTime} from './major.mjs';
 import {validateLeagueSheet} from './league.mjs';
 import {validateRules,shuffle} from './engine.mjs';
 const norm=s=>s.trim().toLowerCase();
@@ -42,6 +43,7 @@ export function validateConfig(c){
   if(c.mode==='League'?(c.draw!=='fixed'||c.format!=='roundrobin'||c.kind!=='league'):(!['single','double'].includes(c.format)||!['weekly','oneoff','qualifier','series_final','major'].includes(c.kind)))return false;
   if(![c.fee,c.added,c.deduction].every(safeMoney)||!Array.isArray(c.matchPlan)||![1,3,5,7,9].includes(c.matchPlan.length))return false;
   c.matchPlan.forEach(validateRules);if(!validateLeagueSheet(c.leagueSheet,c.matchPlan,c.mode))return false;
+  if(!validStartTime(c.startTime))return false;
   if(!['venue','date','series','division'].every(k=>str(c[k],300))||!(c.locationId===null||id(c.locationId)))return false;
   if(c.majorId!=null&&(c.kind!=='major'||!id(c.majorId)))return false;
   if(['qualifier','series_final'].includes(c.kind)&&(c.draw!=='singles'||!c.series.trim()))return false;
@@ -72,7 +74,7 @@ export function validateDirector(state){
 }
 export function validateLaunch(d,e){
  try{
-  for(const k of ['name','mode','draw','equipment','format','kind','fee','added','deduction','venue','date','series','division','locationId','majorId'])if(d[k]!==e[k])return false;
+  for(const k of ['name','mode','draw','equipment','format','kind','fee','added','deduction','venue','date','startTime','series','division','locationId','majorId'])if(d[k]!==e[k])return false;
   // JSON object key order is not significant (Postgres jsonb reorders keys).
   const ruleKeys=['game','start','in','out','cricket','best'];
   if(!Array.isArray(e.matchPlan)||d.matchPlan.length!==e.matchPlan.length||d.matchPlan.some((r,i)=>ruleKeys.some(k=>r[k]!==e.matchPlan[i][k])))return false;

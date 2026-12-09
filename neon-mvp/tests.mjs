@@ -226,3 +226,15 @@ test('roles restrict director scope and deny viewer writes',()=>{
 test('viewer projection excludes registration, payments, contact details and raw history',()=>{
  const e=mk(2,'single');finishAll(e);const w={...workspace(e),drafts:[{secret:'registration'}],locations:[{email:'private'}]};const v=projectWorkspace(w,'SCD',accessPolicy(['member']));assert.equal(v.drafts,undefined);assert.equal(v.locations,undefined);assert.equal(v.events[0].fee,undefined);assert.equal(v.events[0].matches[0].game,undefined);assert.ok(v.events[0].matches[0].result);assert.equal(viewerEvent(e).paid,undefined);
 });
+
+import {majorSchedule,validStartTime} from './major.mjs';
+test('major schedule combines drafts and launched events in venue-local order without duplicate registrations',()=>{
+ const e=mk(2,'single');Object.assign(e,{kind:'major',majorId:'blue',date:'2027-04-09',startTime:'11:00',draftId:'locked'});
+ const open={...draft('singles'),id:'open',majorId:'blue',date:'2027-04-09',startTime:'11:00',registrations:[{members:['Player 0'],checked:true}]};
+ const w={...workspace(e),drafts:[open,{...open,id:'locked',launchedEventId:e.id},{...open,id:'early',startTime:'09:00'},{...open,id:'other',majorId:'elsewhere'}]};
+ const s=majorSchedule(w,'blue');assert.equal(s.rows.length,3);assert.equal(s.rows[0].id,'early');assert.equal(s.warnings.length,1);assert.equal(s.warnings[0].count,1);
+});
+test('venue-local start time is optional, validated and immutable after launch',()=>{
+ assert.ok(validStartTime(undefined));assert.ok(validStartTime('23:59'));assert.ok(!validStartTime('24:00'));assert.ok(!validStartTime('9:00'));
+ const e=mk(2,'single');e.startTime='10:00';const w=workspace(e);assert.ok(validateWorkspace(w,'SCD'));const n=structuredClone(w);n.events[0].startTime='10:01';assert.equal(validateTransition(w,n),false);n.events[0].startTime='24:00';assert.equal(validateWorkspace(n,'SCD'),false);
+});
