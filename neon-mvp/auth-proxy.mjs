@@ -1,6 +1,6 @@
 // Narrow same-origin email/password proxy to the configured Neon Auth service.
 // No credential persistence, arbitrary upstream paths, redirects, or cookie forwarding from other apps.
-const routes=new Map([['sign-in/email','POST'],['sign-up/email','POST'],['email-otp/send-verification-otp','POST'],['email-otp/verify-email','POST'],['get-session','GET'],['token','GET'],['sign-out','POST']]);
+const routes=new Map([['sign-in/email','POST'],['sign-up/email','POST'],['email-otp/send-verification-otp','POST'],['email-otp/verify-email','POST'],['get-session','GET'],['token','GET'],['sign-out','POST'],['email-otp/request-password-reset','POST'],['email-otp/reset-password','POST']]);
 const cookieName=/^(?:__Secure-|__Host-)?neon-auth\.[A-Za-z0-9_.-]+$/;
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export function authRoute(path,method){return routes.get(path)===method;}

@@ -65,7 +65,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.17.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.19.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -84,6 +84,14 @@ const server=http.createServer(async(req,res)=>{
     }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const auditMatch=path.match(/^\/api\/audit\/([0-9a-f-]+)$/i);
+    if(req.method==='GET'&&auditMatch){
+      const org=user.orgs.find(o=>o.id===auditMatch[1]&&o.access.manager);if(!org)throw error(403,'Organization management access required');
+      const [revisions,operations]=await Promise.all([
+        pool.query('SELECT a.revision::text,a.created_at,a.state_sha256,p.display_name AS actor FROM nexus_mvp.workspace_audit a JOIN nexus_import.nexus_people p ON p.id=a.actor_id WHERE a.organization_id=$1 ORDER BY a.revision DESC LIMIT 100',[org.id]),
+        pool.query('SELECT a.event_id,a.match_id,a.action,a.revision::text,a.created_at,p.display_name AS actor FROM nexus_mvp.match_operations a JOIN nexus_import.nexus_people p ON p.id=a.actor_id WHERE a.organization_id=$1 ORDER BY a.revision DESC LIMIT 100',[org.id])]);
+      return send(res,200,{revisions:revisions.rows,operations:operations.rows});
+    }
     const tocSearch=path.match(/^\/api\/toc\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&tocSearch){
       const org=user.orgs.find(o=>o.id===tocSearch[1]&&o.name==='Camarillo Darts'&&!o.access.readOnly);

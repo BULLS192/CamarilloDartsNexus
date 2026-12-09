@@ -315,3 +315,18 @@ test('draft schedule edits are date-validated and locked after launch',()=>{
  assert.equal(updateDraftSchedule(d,'2027-02-28','18:30',null,'').date,'2027-02-28');
  assert.throws(()=>updateDraftSchedule({...d,launchedEventId:'x'},'2027-02-28','18:30',null,''));
 });
+
+test('password recovery is limited to exact OTP POST routes',()=>{
+ assert.ok(authRoute('email-otp/request-password-reset','POST'));assert.ok(authRoute('email-otp/reset-password','POST'));
+ assert.ok(!authRoute('email-otp/reset-password','GET'));assert.ok(!authRoute('admin/set-user-password','POST'));
+});
+test('simulated full competition command lifecycle survives serialization and rejects stale devices',()=>{
+ const e=mk(6,'double'),w=workspace(e);let commands=0;
+ while(e.matches.some(m=>ready(e,m))){
+  const m=e.matches.find(m=>ready(e,m));
+  const exec=(action,input,expectedVersion=commandVersion(m))=>{const result=applyMatchCommand(w,{eventId:e.id,matchId:m.id,action,input,expectedVersion});commands++;assert.ok(validateWorkspace(JSON.parse(JSON.stringify(w)),'SCD'));return result;};
+  exec('start');const stale=commandVersion(m);exec('visit',{darts:[{n:1,m:2}]});
+  assert.throws(()=>exec('visit',{total:0,used:3},stale));exec('confirm');
+ }
+ assert.ok(champion(e));assert.ok(commands>=30);assert.equal(new Set(placements(e).map(p=>p.id)).size,6);
+});
