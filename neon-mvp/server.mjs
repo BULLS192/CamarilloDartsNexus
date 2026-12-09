@@ -53,7 +53,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.6.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.7.0'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -73,7 +73,8 @@ const server=http.createServer(async(req,res)=>{
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type,status FROM nexus_import.nexus_competitions WHERE organization_id=$1 ORDER BY name",[org.id]),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
       ]);
-      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows});
+      const legacy=org.name==='Camarillo Darts'?await pool.query('SELECT * FROM nexus_legacy.player_directory ORDER BY display_name,player_id'): {rows:[]};
+      return send(res,200,{players:players.rows,venues:venues.rows,competitions:competitions.rows,templates:templates.rows,legacyPlayers:legacy.rows});
     }
     const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
     if(req.method==='POST'&&scoreMatch){
