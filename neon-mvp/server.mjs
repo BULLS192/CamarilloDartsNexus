@@ -72,6 +72,14 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'content-type':type,'cache-control':'no-store'});return res.end(bytes);
     }
     if(!path.startsWith('/api/'))return send(res,404,{error:'Not found'});
+    const watch=path.match(/^\/api\/watch\/([0-9a-f-]+)\/([A-Za-z0-9-]+)$/);
+    if(req.method==='GET'&&watch){
+      if(!uuid.test(watch[1])||watch[2].length>150)throw error(404,'Scoreboard not published');
+      const {rows:[w]}=await pool.query("SELECT o.name,w.state FROM nexus_mvp.workspaces w JOIN nexus_import.nexus_organizations o ON o.id=w.organization_id WHERE w.organization_id=$1 AND o.status='active'",[watch[1]]);
+      const e=w?.state?.events.find(e=>e.id===watch[2]&&e.published===true);
+      if(!e)throw error(404,'Scoreboard not published');
+      return send(res,200,{org:w.name,event:viewerEvent(e)});
+    }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
     const tocSearch=path.match(/^\/api\/toc\/([0-9a-f-]+)$/i);
