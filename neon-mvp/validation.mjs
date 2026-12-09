@@ -1,3 +1,4 @@
+import {validateDirector} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules} from './engine.mjs';
 import {validateLocations,boardPool,boardKey,validLocationForEvent,getLocation} from './locations.mjs';
@@ -57,7 +58,7 @@ export function validateWorkspace(state,org){
   ensure(record(state.boards)&&Object.keys(state.boards).every(k=>k===org)&&record(state.series)&&Object.entries(state.series).every(([k,v])=>k.startsWith(org+'|')&&Number.isInteger(v)&&v>0));
   const boards=state.boards[org]??Array.from({length:8},(_,i)=>i+1);
   ensure(Array.isArray(boards)&&boards.length>=1&&boards.length<=64&&boards.every((b,i)=>b===i+1));
-  ensure(validateLocations(state.locations??[]));
+  ensure(validateLocations(state.locations??[])&&validateDirector(state));
   const ids=new Set(),usedBoards=new Set(),usedPeople=new Set();
   for(const e of state.events){ensure(!ids.has(e?.id));verifyEvent(e,org,state,usedBoards,usedPeople);ids.add(e.id)}
   return state.selected===null||ids.has(state.selected);
@@ -66,6 +67,7 @@ export function validateWorkspace(state,org){
 // Lock entrant order, game format, and previously confirmed results. Corrections require a separate audited workflow.
 export function validateTransition(previous,next){
  if(!previous)return true;
+ for(const d of previous.drafts??[]){if(d.launchedEventId&&!same(d,(next.drafts??[]).find(x=>x.id===d.id)))return false;}
  for(const old of previous.events){
   if(!old.locationId||!old.matches.some(m=>m.board&&!m.result))continue;
   const now=next.events.find(e=>e.id===old.id);
@@ -74,7 +76,7 @@ export function validateTransition(previous,next){
    if(!before||!after||!after.active||!same(before.boards,after.boards))return false;
   }
  }
- const locked=['id','org','mode','name','venue','date','kind','series','division','equipment','draw','format','rules','matchPlan','locationId','entries','fee','added','deduction','created'];
+ const locked=['id','org','mode','name','venue','date','kind','series','division','equipment','draw','format','rules','matchPlan','locationId','draftId','entries','fee','added','deduction','created'];
  for(const old of previous.events){
   const e=next.events.find(x=>x.id===old.id);
   if(!e||locked.some(k=>!same(old[k],e[k])))return false;
