@@ -14,7 +14,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8']};
 function send(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
 function error(status,message){return Object.assign(Error(message),{status})}
-async function body(req){let n=0,a=[];for await(const c of req){n+=c.length;if(n>8*1024*1024)throw error(413,'Workspace exceeds pilot size limit');a.push(c)}try{return JSON.parse(Buffer.concat(a).toString('utf8'))}catch{throw error(400,'Invalid JSON')}}
+async function body(req){let n=0,a=[];for await(const c of req){n+=c.length;if(n>8*1024*1024)throw error(413,'Workspace exceeds MVP size limit');a.push(c)}try{return JSON.parse(Buffer.concat(a).toString('utf8'))}catch{throw error(400,'Invalid JSON')}}
 async function identity(req){
   const h=req.headers.authorization||'';
   if(!h.startsWith('Bearer '))throw error(401,'Sign in to NEXUS');
@@ -27,7 +27,7 @@ async function identity(req){
   if(!claim)throw error(403,'Verified account is not linked to an eligible NEXUS identity');
   const {rows:[person]}=await pool.query('SELECT id,nexus_id,display_name FROM nexus_import.nexus_people WHERE id=$1',[claim.person_id]);
   const {rows:orgs}=await pool.query("SELECT DISTINCT o.id,o.name FROM nexus_import.nexus_organizations o JOIN nexus_import.nexus_organization_memberships m ON m.organization_id=o.id JOIN nexus_import.nexus_membership_roles r ON r.membership_id=m.id WHERE m.person_id=$1 AND m.status='active' AND o.status='active' AND r.role_code='owner' ORDER BY o.name",[person.id]);
-  if(!orgs.length)throw error(403,'This isolated pilot currently requires an existing organization Owner assignment');
+  if(!orgs.length)throw error(403,'NEXUS MVP currently requires an existing organization Owner assignment');
   return {person,orgs};
 }
 const server=http.createServer(async(req,res)=>{
@@ -39,7 +39,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'isolated-pilot',version:'0.2.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.2.1'});
     }
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -77,4 +77,4 @@ const server=http.createServer(async(req,res)=>{
     }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
   }catch(e){if(!e.status)console.error('Request failed',e.code||e.name);send(res,e.status||503,{error:e.status?e.message:'Service unavailable; retry or contact NEXUS administrator.'})}
 });
-server.listen(Number(process.env.PORT||8787),'0.0.0.0',()=>console.log('NEXUS Neon pilot started'));
+server.listen(Number(process.env.PORT||8787),'0.0.0.0',()=>console.log('NEXUS production MVP started'));
