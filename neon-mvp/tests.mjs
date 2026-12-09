@@ -153,3 +153,18 @@ test('blind doubles/triples use each registered player exactly once',()=>{
 test('launch validates receipt roster and locks recorded registration after draw',()=>{
  const d=draft();d.registrations.forEach(r=>{r.checked=true;r.paid=true});const e=mk(6,'single');const {registrations,launchedEventId,id,...c}=d;Object.assign(e,c,{draftId:d.id});e.entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,(()=>{let n=0;return()=>String(++n)})());e.matches=buildBracket(e.entries.map(x=>x.id),e.format);settle(e);d.launchedEventId=e.id;const w={...workspace(e),drafts:[d],templates:[]};assert.ok(validateWorkspace(w,'SCD'));const altered=structuredClone(w);altered.drafts[0].registrations[0].paid=false;assert.equal(validateWorkspace(altered,'SCD'),false);assert.equal(validateTransition(w,altered),false);
 });
+
+import {applyMatchCommand,validateSnapshotMatchChanges,commandVersion} from './match-commands.mjs';
+import {isDeepStrictEqual} from 'node:util';
+test('independent boards accept commands using per-match version, stale same-match visit rejected',()=>{
+ const e=mk(4,'single'),w=workspace(e),[a,b]=e.matches.filter(m=>ready(e,m));
+ const cmd=(m,action,expectedVersion,input)=>({eventId:e.id,matchId:m.id,action,expectedVersion,input});
+ applyMatchCommand(w,cmd(a,'start',0));applyMatchCommand(w,cmd(b,'start',0));assert.notEqual(a.board,b.board);
+ applyMatchCommand(w,cmd(a,'visit',1,{darts:[{n:1,m:2}]}));assert.throws(()=>applyMatchCommand(w,cmd(a,'visit',1,{total:0,used:3})));
+ applyMatchCommand(w,cmd(b,'visit',1,{darts:[{n:1,m:2}]}));applyMatchCommand(w,cmd(a,'confirm',2));assert.ok(a.result);assert.ok(validateWorkspace(w,'SCD'));assert.equal(commandVersion(b),2);
+});
+test('snapshot writes cannot bypass transactional match controls',()=>{
+ const e=mk(4,'single'),w=workspace(e);const modified=structuredClone(w);modified.events[0].matches[0].board=1;
+ assert.equal(validateSnapshotMatchChanges(w,modified,isDeepStrictEqual),false);
+ assert.ok(validateSnapshotMatchChanges(w,structuredClone(w),isDeepStrictEqual));assert.ok(validateSnapshotMatchChanges(null,w,isDeepStrictEqual));assert.equal(validateSnapshotMatchChanges(null,modified,isDeepStrictEqual),false);
+});
