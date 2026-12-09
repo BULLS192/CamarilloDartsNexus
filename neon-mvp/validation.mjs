@@ -1,3 +1,4 @@
+import {validateLeagueSheet,validateLineup} from './league.mjs';
 import {validateSeries,validateSeriesTransition} from './series.mjs';
 import {validateDirector} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
@@ -11,7 +12,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
  ensure(record(e)&&e.org===org&&id(e.id)&&['Tournament','League'].includes(e.mode)&&typeof e.name==='string'&&e.name.trim()&&e.name.length<=120);
  ensure(Array.isArray(e.entries)&&e.entries.length>=2&&e.entries.length<=128&&Array.isArray(e.matches)&&e.matches.length<=10000);
  ensure(e.mode==='League'?e.format==='roundrobin':['single','double'].includes(e.format));
- validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e));
+ validateRules(e.rules);const plan=matchRules(e);ensure(same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
  const ids=new Set(),people=new Set();
  for(const x of e.entries){
   ensure(record(x)&&id(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=512&&Array.isArray(x.members)&&x.members.length>=(e.mode==='League'?5:1)&&x.members.length<=256);
@@ -30,7 +31,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
   const past=m.completedGames??[];
   ensure(Array.isArray(past)&&past.length<plan.length);
   if(past.length||m.game!==null){
-   ensure(ready(expected,n)&&record(m.game));
+   ensure(ready(expected,n)&&record(m.game)&&validateLineup(e,n,m.lineup));
    function replay(g,r){
     ensure(record(g)&&same(g.rules,r)&&Array.isArray(g.history)&&g.history.length<=5000);
     const game=newGame(r);
@@ -44,6 +45,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
    n.game=replay(m.game,plan[past.length]);
    if(m.result!==null)ensure(finalize(expected,n)===true);
   }
+  if(!m.game)ensure(m.lineup===undefined);
   ensure(same(m.completedGames??[],n.completedGames??[]));
   ensure(same(m.result,n.result));
   if(m.board!==undefined){
@@ -78,7 +80,7 @@ export function validateTransition(previous,next){
    if(!before||!after||!after.active||!same(before.boards,after.boards))return false;
   }
  }
- const locked=['id','org','mode','name','venue','date','kind','series','division','equipment','draw','format','rules','matchPlan','locationId','draftId','entries','fee','added','deduction','created'];
+ const locked=['id','org','mode','name','venue','date','kind','series','division','equipment','draw','format','rules','matchPlan','leagueSheet','locationId','draftId','entries','fee','added','deduction','created'];
  for(const old of previous.events){
   const e=next.events.find(x=>x.id===old.id);
   if(!e||locked.some(k=>!same(old[k],e[k])))return false;
@@ -88,7 +90,7 @@ export function validateTransition(previous,next){
    if(priorSets.length&&(!later||!same((later.completedGames??[]).slice(0,priorSets.length),priorSets)))return false;
    if(m.result&&!m.result.bye&&!m.result.skip){
     const updated=e.matches.find(x=>x.id===m.id);
-    if(!updated||!same(updated.result,m.result)||!same(updated.game,m.game)||!same(updated.completedGames??[],m.completedGames??[]))return false;
+    if(!updated||!same(updated.result,m.result)||!same(updated.game,m.game)||!same(updated.lineup,m.lineup)||!same(updated.completedGames??[],m.completedGames??[]))return false;
    }
   }
  }
