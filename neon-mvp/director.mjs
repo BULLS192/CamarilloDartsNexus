@@ -45,11 +45,12 @@ export function updateDraftSchedule(d,date,startTime,location,venue){
 export function validateConfig(c){
  try{
   if(!c||!str(c.name,120)||!c.name.trim()||!['Tournament','League'].includes(c.mode)||!['singles','blind','blind3','fixed'].includes(c.draw)||!['random','seeded'].includes(c.seeding)||!['Steel tip','Soft tip'].includes(c.equipment))return false;
-  if(c.mode==='League'?(c.draw!=='fixed'||c.format!=='roundrobin'||c.kind!=='league'):(!['single','double'].includes(c.format)||!['weekly','oneoff','qualifier','series_final','major'].includes(c.kind)))return false;
+  if(c.mode==='League'?(c.draw!=='fixed'||c.format!=='roundrobin'||c.kind!=='league'):(!['single','double'].includes(c.format)||!['weekly','oneoff','qualifier','series_final','major','league_playoff'].includes(c.kind)))return false;
   if(![c.fee,c.added,c.deduction].every(safeMoney)||!Array.isArray(c.matchPlan)||![1,3,5,7,9].includes(c.matchPlan.length))return false;
-  if(c.matchPlan.some(r=>r.startBySide!==undefined))return false;c.matchPlan.forEach(validateRules);if(!validateLeagueSheet(c.leagueSheet,c.matchPlan,c.mode))return false;
+  if(c.matchPlan.some(r=>r.startBySide!==undefined))return false;c.matchPlan.forEach(validateRules);if(!validateLeagueSheet(c.leagueSheet,c.matchPlan,c.kind==='league_playoff'?'League':c.mode))return false;
   if(!validStartTime(c.startTime)||!validDate(c.date))return false;
   if(!['venue','date','series','division'].every(k=>str(c[k],300))||!(c.locationId===null||id(c.locationId)))return false;
+  if(c.kind==='league_playoff'){if(c.mode!=='Tournament'||c.draw!=='fixed'||c.seeding!=='seeded'||!id(c.sourceLeagueId)||!Number.isInteger(c.playoffCount)||c.playoffCount<2||c.playoffCount>128||!c.leagueSheet||c.fee!==0||c.added!==0||c.deduction!==0)return false;}else if(c.sourceLeagueId!==undefined||c.playoffCount!==undefined)return false;
   if(c.majorId!=null&&(c.kind!=='major'||!id(c.majorId)))return false;
   if(['qualifier','series_final'].includes(c.kind)&&(c.draw!=='singles'||!c.series.trim()))return false;
   return true;
@@ -74,12 +75,12 @@ export function validateDirector(state){
    if(!e||e.draftId!==d.id||!validateLaunch(d,e))return false;
   }
  }
- for(const t of templates){if(!t||!id(t.id)||seen.has(t.id)||!str(t.label,120)||!t.label.trim()||!validateConfig(t.config))return false;seen.add(t.id)}
+ for(const t of templates){if(!t||!id(t.id)||seen.has(t.id)||!str(t.label,120)||!t.label.trim()||!validateConfig(t.config)||t.config.kind==='league_playoff')return false;seen.add(t.id)}
  return state.events.every(e=>e.draftId===undefined||drafts.some(d=>d.id===e.draftId&&d.launchedEventId===e.id));
 }
 export function validateLaunch(d,e){
  try{
-  for(const k of ['name','mode','draw','equipment','format','kind','fee','added','deduction','venue','date','startTime','series','division','locationId','majorId'])if(d[k]!==e[k])return false;
+  for(const k of ['name','mode','draw','equipment','format','kind','fee','added','deduction','venue','date','startTime','series','division','locationId','majorId','sourceLeagueId','playoffCount'])if(d[k]!==e[k])return false;
   // JSON object key order is not significant (Postgres jsonb reorders keys).
   const ruleKeys=['game','start','in','out','cricket','best'];
   if(!Array.isArray(e.matchPlan)||d.matchPlan.length!==e.matchPlan.length||d.matchPlan.some((r,i)=>ruleKeys.some(k=>r[k]!==e.matchPlan[i][k])))return false;

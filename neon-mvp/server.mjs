@@ -68,7 +68,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.23.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.24.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -188,6 +188,7 @@ const server=http.createServer(async(req,res)=>{
         if(!validateGlobalChange(g.locations,merged.locations,await bookings(db),same))throw error(422,'Shared location changes would duplicate an address, remove a venue, or affect active board assignments.');
         g=await changeGlobal(db,g,merged.locations,user.person.id,org.id);
       }
+      if(!org.access.manager&&(merged.drafts??[]).some(d=>d.kind==='league_playoff'&&!(priorState.drafts??[]).some(p=>p.id===d.id)))throw error(403,'Only organization managers can create playoffs.');
       if(!validateWorkspace(merged,org.name))throw error(400,'Invalid workspace');
       if(merged.events.some(e=>!prior?.state?.events.some(x=>x.id===e.id)&&!e.draftId))throw error(422,'Launch new competitions from registration.');
       const state=JSON.stringify({...merged,locations:[]});

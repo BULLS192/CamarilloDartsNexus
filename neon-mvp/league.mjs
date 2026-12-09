@@ -56,7 +56,7 @@ export function validateFixtureTransition(old,next,same){
 }
 
 export function validateHandicaps(e,handicaps){
- if(e.mode!=='League'||e.leagueSheet?.handicapMode!=='manual_start')return handicaps===undefined;
+ if((e.mode!=='League'&&e.kind!=='league_playoff')||e.leagueSheet?.handicapMode!=='manual_start')return handicaps===undefined;
  const plan=matchRules(e);
  return Array.isArray(handicaps)&&handicaps.length===plan.length&&handicaps.every((h,i)=>plan[i].game==='cricket'?h===null:Array.isArray(h)&&h.length===2&&h.every(n=>Number.isInteger(n)&&n>=2&&n<=plan[i].start));
 }

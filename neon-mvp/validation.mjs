@@ -1,3 +1,4 @@
+import {validatePlayoffs} from './playoffs.mjs';
 import {validateMajorEvents,validateMajorTransition,validStartTime} from './major.mjs';
 import {validateLeagueSheet,validateLineup,validateHandicaps,validateFixtureOverrides,validateFixtureTransition} from './league.mjs';
 import {validateSeries,validateSeriesTransition} from './series.mjs';
@@ -14,7 +15,7 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
  ensure(e.published===undefined||typeof e.published==='boolean');
  ensure(Array.isArray(e.entries)&&e.entries.length>=2&&e.entries.length<=128&&Array.isArray(e.matches)&&e.matches.length<=10000);
  ensure(e.mode==='League'?e.format==='roundrobin':['single','double'].includes(e.format));
- ensure(validStartTime(e.startTime)&&validateFixtureOverrides(e));validateRules(e.rules);const plan=matchRules(e);ensure(plan.every(r=>r.startBySide===undefined)&&same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.mode));
+ ensure(validStartTime(e.startTime)&&validateFixtureOverrides(e));validateRules(e.rules);const plan=matchRules(e);ensure(plan.every(r=>r.startBySide===undefined)&&same(plan[0],e.rules)&&validLocationForEvent(state,e)&&validateLeagueSheet(e.leagueSheet,plan,e.kind==='league_playoff'?'League':e.mode));
  const ids=new Set(),people=new Set();
  for(const x of e.entries){
   ensure(record(x)&&id(x.id)&&!ids.has(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=512&&Array.isArray(x.members)&&x.members.length>=(e.mode==='League'?5:1)&&x.members.length<=256);
@@ -66,7 +67,7 @@ export function validateWorkspace(state,org){
   ensure(record(state.boards)&&Object.keys(state.boards).every(k=>k===org)&&record(state.series)&&Object.entries(state.series).every(([k,v])=>k.startsWith(org+'|')&&Number.isInteger(v)&&v>0));
   const boards=state.boards[org]??Array.from({length:8},(_,i)=>i+1);
   ensure(Array.isArray(boards)&&boards.length>=1&&boards.length<=64&&boards.every((b,i)=>b===i+1));
-  ensure(validateLocations(state.locations??[])&&validateDirector(state)&&validateSeries(state)&&validateMajorEvents(state));
+  ensure(validateLocations(state.locations??[])&&validateDirector(state)&&validatePlayoffs(state)&&validateSeries(state)&&validateMajorEvents(state));
   const ids=new Set(),usedBoards=new Set(),usedPeople=new Set();
   for(const e of state.events){ensure(!ids.has(e?.id));verifyEvent(e,org,state,usedBoards,usedPeople);ids.add(e.id)}
   return state.selected===null||ids.has(state.selected);
@@ -85,7 +86,7 @@ export function validateTransition(previous,next){
    if(!before||!after||!after.active||!same(before.boards,after.boards))return false;
   }
  }
- const locked=['id','org','mode','name','venue','date','startTime','kind','series','division','equipment','draw','format','rules','matchPlan','leagueSheet','majorId','locationId','draftId','entries','fee','added','deduction','created'];
+ const locked=['id','org','mode','name','venue','date','startTime','kind','series','division','equipment','draw','format','rules','matchPlan','leagueSheet','majorId','locationId','sourceLeagueId','playoffCount','draftId','entries','fee','added','deduction','created'];
  for(const old of previous.events){
   const e=next.events.find(x=>x.id===old.id);
   if(!e||locked.some(k=>!same(old[k],e[k]))||!validateFixtureTransition(old,e,same))return false;

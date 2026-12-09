@@ -425,3 +425,16 @@ test('handicap values apply to each set and cricket cannot receive a starting-sc
  const e=mk(2,'single','SCD','League');e.rules={...rules,start:301};e.matchPlan=[e.rules,{...rules,game:'cricket'},e.rules];e.leagueSheet={playAll:true,winPoints:2,lineupSizes:[1,1,1],handicapMode:'manual_start'};
  assert.ok(validateHandicaps(e,[[101,301],null,[201,301]]));assert.equal(validateHandicaps(e,[[101,301],[1,1],[201,301]]),false);
 });
+
+import {makePlayoffDraft,playoffTeams,validatePlayoffs} from './playoffs.mjs';
+test('postseason qualification is derived from completed standings, with immutable roster and source',()=>{
+ const s=mk(4,'single','SCD','League'),w=workspace(s);s.name='Spring League';s.equipment='Steel tip';s.leagueSheet={playAll:false,winPoints:2,lineupSizes:[1],handicapMode:'manual_start'};s.matchPlan=[s.rules];
+ let n=0;const uid=()=>String(++n);
+ assert.throws(()=>makePlayoffDraft(w,s,4,'single',uid));
+ for(const m of s.matches){const op=(action,input)=>applyMatchCommand(w,{eventId:s.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});op('start',{lineup:[[[0],[0]]],handicaps:[[2,2]]});op('visit',{darts:[{n:1,m:2}]});op('confirm');}
+ const d=makePlayoffDraft(w,s,4,'double',uid);w.drafts=[d];assert.ok(validatePlayoffs(w));assert.ok(validateWorkspace(w,'SCD'));assert.throws(()=>makePlayoffDraft(w,s,4,'double',uid));
+ d.registrations.forEach(r=>r.checked=true);const entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,uid);const {registrations,launchedEventId,id,...c}=d;
+ const e={...c,id:'playoff',draftId:id,org:'SCD',rules:d.matchPlan[0],entries,paid:[],matches:buildBracket(entries.map(x=>x.id),d.format)};settle(e);d.launchedEventId=e.id;w.events.push(e);assert.ok(validateWorkspace(w,'SCD'));
+ const m=e.matches.find(m=>ready(e,m));applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'start',input:{lineup:[[[0],[0]]],handicaps:[[2,2]]}});assert.ok(validateWorkspace(w,'SCD'));
+ const bad=structuredClone(w);bad.drafts[0].registrations[0].members[0]='Substitute';assert.equal(validateWorkspace(bad,'SCD'),false);
+});
