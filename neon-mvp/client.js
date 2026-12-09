@@ -7,10 +7,11 @@ let db=defaults(),screen='overview',scoreContext=null,entryMode='total',entered=
 let authClient=null,me=null,activeOrg=null,revision=0,queue=Promise.resolve(),syncBlocked=false,switching=false,readyCloud=false;
 function syncMessage(message){$('#syncStatus').textContent=message}
 function authMessage(message){$('#authMessage').textContent=message}
+const API_ORIGIN=location.origin==='https://nexus.omnidite.com'?'https://nexus-neon-mvp.onrender.com':location.origin;
 async function api(path,options={}){
  const t=await authClient.token();
  if(t.error||!t.data?.token)throw Error('Your sign-in expired. Sign in again.');
- const res=await fetch(path,{...options,headers:{'Authorization':'Bearer '+t.data.token,...(options.body?{'Content-Type':'application/json'}:{})}});
+ const res=await fetch(API_ORIGIN+path,{...options,headers:{'Authorization':'Bearer '+t.data.token,...(options.body?{'Content-Type':'application/json'}:{})}});
  const result=await res.json();
  if(!res.ok)throw Object.assign(Error(result.error||'Request failed'),{status:res.status});
  return result;
@@ -51,7 +52,7 @@ async function enter(){
 }
 async function boot(){
  try{
-   const cfg=await fetch('/api/config').then(r=>r.json());
+   const cfg=await fetch(API_ORIGIN+'/api/config').then(r=>r.json());
    authClient=createAuthClient(cfg.authUrl);
    const session=await authClient.getSession();
    if(session.data?.user){await enter();return}
