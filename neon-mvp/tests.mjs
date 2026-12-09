@@ -182,3 +182,18 @@ test('championship ranks only completed qualifiers and enforces final eligibilit
 test('series rules lock once a qualifier is launched; no second final',()=>{
  const e=mk(2,'single');Object.assign(e,{kind:'qualifier',series:'City',draw:'singles'});const w=workspace(e);w.seriesPolicies={'SCD|City':defaultPolicy(w,'City')};const changed=structuredClone(w);changed.seriesPolicies['SCD|City'].threshold=100;assert.equal(validateSeriesTransition(w,changed,isDeepStrictEqual),false);
 });
+
+import {validateLineup,nextThrower,playerStatistics} from './league.mjs';
+test('league play-all sheets preserve overall winner even when last set is lost',()=>{
+ const e=mk(2,'single','SCD','League');e.matchPlan=[rules,rules,rules];e.leagueSheet={playAll:true,winPoints:3,lineupSizes:[1,2,3]};const m=e.matches[0],w=workspace(e);
+ const lineup=[[[0],[0]],[[0,1],[0,1]],[[0,1,2],[0,1,2]]];assert.ok(validateLineup(e,m,lineup));assert.equal(validateLineup(e,m,[[[0],[0]],[[0,0],[0,1]],[[0,1,2],[0,1,2]]]),false);
+ const op=(action,input)=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});
+ assert.throws(()=>op('start'));op('start',{lineup});
+ op('visit',{darts:[{n:1,m:2}]});op('confirm');op('visit',{darts:[{n:1,m:2}]});op('confirm');assert.equal(m.result,null);
+ op('visit',{total:0,used:3});op('visit',{darts:[{n:1,m:2}]});op('confirm');assert.deepEqual(m.result.sets,[2,1]);assert.equal(m.result.winner,entrants(e,m)[0]);assert.equal(standings(e)[0].points,3);assert.ok(validateWorkspace(w,'SCD'));assert.ok(playerStatistics(e,m).some(p=>p.darts01>0));
+});
+test('thrower rotates deterministically with recorded visits',()=>{
+ const e=mk(2,'single','SCD','League');e.matchPlan=[{...rules,start:301}];e.rules=e.matchPlan[0];e.leagueSheet={playAll:true,winPoints:2,lineupSizes:[2]};const m=e.matches[0],w=workspace(e);
+ const op=(action,input)=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});
+ op('start',{lineup:[[[0,1],[0,1]]]});const first=nextThrower(e,m,0);op('visit',{total:60,used:3});op('visit',{total:0,used:3});assert.notEqual(nextThrower(e,m,0),first);op('visit',{total:60,used:3});assert.equal(playerStatistics(e,m).filter(x=>x.side===0).length,2);assert.ok(validateWorkspace(w,'SCD'));
+});
