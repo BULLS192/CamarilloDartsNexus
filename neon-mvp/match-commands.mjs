@@ -1,5 +1,5 @@
 import {validateLineup} from './league.mjs';
-import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize} from './engine.mjs';
+import {ready,entrants,entry,startMatch,addVisit,undoVisit,finalize,recordWalkover} from './engine.mjs';
 import {boardPool,boardKey} from './locations.mjs';
 const fail=m=>{throw Error(m)};
 export function commandVersion(m){return m.commandVersion??0}
@@ -30,6 +30,7 @@ export function applyMatchCommand(state,c){
    const r=addVisit(m.game,c.input);message=r.bust?'Bust — original score restored':r.won?'Leg won!':'Visit recorded';break;
   }
   case 'undo':if(!m.game||!m.board||!m.game.history.length)fail('No visit to undo.');undoVisit(m.game);message='Visit undone.';break;
+  case 'walkover':recordWalkover(e,m,c.input?.winner,c.input?.reason);message='Walkover recorded. No scoring statistics created.';break;
   case 'confirm':if(!m.game||!m.board)fail('Assign and start the match first.');message=finalize(e,m)===false?'Set confirmed. Next set ready.':'Result confirmed.';break;
   default:fail('Unsupported match command.');
  }

@@ -255,3 +255,33 @@ test('auth proxy rejects foreign origins and forwards sign-in to fixed upstream'
  await proxyAuth(req,res,{baseUrl:'https://auth.example.invalid/auth',publicOrigin:origin,fetcher});
  assert.equal(received.status,200);assert.deepEqual(received['Set-Cookie'],['__Secure-neon-auth.session_token=fake; Path=/; Secure; HttpOnly; SameSite=Lax']);assert.equal(received['Cache-Control'],'no-store');
 });
+
+import {canBust,recordWalkover} from './engine.mjs';
+test('explicit total-entry bust preserves score, counts actual darts and is undoable',()=>{
+ const g=newGame({...rules,start:40});
+ assert.ok(canBust(40,1,'double'));assert.ok(!canBust(501,3,'double'));
+ const before=structuredClone(g);addVisit(g,{bust:true,used:1});assert.equal(g.leg.remaining[0],40);assert.equal(g.leg.darts[0],1);assert.equal(g.leg.turn,1);assert.equal(g.history[0].result.scored,0);undoVisit(g);assert.deepEqual(g,before);
+ assert.throws(()=>addVisit(newGame({...rules,start:501}),{bust:true,used:3}));assert.throws(()=>addVisit(g,{bust:true,total:40,used:1}));
+});
+test('walkover advances the bracket without synthetic game or score history',()=>{
+ for(const format of ['single','double']){
+ const e=mk(5,format),m=e.matches.find(m=>ready(e,m)),winner=entrants(e,m)[1];
+ const w=workspace(e);const old=structuredClone(w);
+ applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'walkover',input:{winner,reason:'no_show'}});
+ assert.equal(m.result.winner,winner);assert.equal(m.result.walkover,'no_show');assert.equal(m.game,null);assert.ok(validateWorkspace(w,'SCD'));
+ assert.equal(validateSnapshotMatchChanges(old,w,(a,b)=>JSON.stringify(a)===JSON.stringify(b)),false);
+ assert.throws(()=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:0,action:'walkover',input:{winner,reason:'no_show'}}));
+ finishAll(e);assert.ok(champion(e));assert.ok(validateWorkspace(w,'SCD'));assert.equal(new Set(placements(e).map(p=>p.id)).size,5);
+ }
+});
+test('walkover disallows started games and unknown entrants',()=>{
+ const e=mk(4,'single'),m=e.matches.find(m=>ready(e,m));
+ assert.throws(()=>recordWalkover(e,m,'unknown','no_show'));m.game=newGame(e.rules);assert.throws(()=>recordWalkover(e,m,entrants(e,m)[0],'conceded'));
+});
+test('mixed bracket winners across seeded fields preserve elimination and placement invariants',()=>{
+ let rng=123456;const next=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng>>>31};
+ for(const format of ['single','double'])for(const n of [3,6,7,9,13,16,23,32,48,64,97,128]){
+ const e=mk(n,format);let played=0;while(e.matches.some(m=>ready(e,m))){const m=e.matches.find(m=>ready(e,m));finish(e,m,next());assert.ok(++played<=2*n);}
+ assert.ok(champion(e));assert.equal(new Set(placements(e).map(p=>p.id)).size,n);assert.ok(validateWorkspace(workspace(e),'SCD'));
+ }
+});

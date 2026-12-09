@@ -10,7 +10,7 @@ export function blankWorkspace(org,mode='Tournament'){return {version:1,org,mode
 export function viewerEvent(e){
  return {id:e.id,name:e.name,mode:e.mode,date:e.date??'',division:e.division??'',venue:e.venue??'',champion:champion(e)?name(e,champion(e)):null,matches:e.matches.map(m=>{
   const ids=entrants(e,m),g=m.game;
-  return {id:m.id,stage:m.stage,round:m.round,players:ids.map(id=>id?name(e,id):'TBD'),result:m.result?.skip?'Not required':m.result?.bye?'Bye':m.result?.winner?name(e,m.result.winner)+' won':null,board:m.board??null,score:g?{game:g.rules.game,remaining:g.leg.remaining,points:g.leg.points,marks:g.leg.marks,legs:g.legs,turn:g.winner===null?g.leg.turn:null}:null};
+  return {id:m.id,stage:m.stage,round:m.round,players:ids.map(id=>id?name(e,id):'TBD'),result:m.result?.skip?'Not required':m.result?.bye?'Bye':m.result?.winner?name(e,m.result.winner)+(m.result.walkover?' advanced by walkover':' won'):null,board:m.board??null,score:g?{game:g.rules.game,remaining:g.leg.remaining,points:g.leg.points,marks:g.leg.marks,legs:g.legs,turn:g.winner===null?g.leg.turn:null}:null};
  }),standings:e.mode==='League'?standings(e).map(r=>({name:r.name,played:r.played,wins:r.wins,losses:r.losses,points:r.points})):[]};
 }
 export function projectWorkspace(state,org,access){
