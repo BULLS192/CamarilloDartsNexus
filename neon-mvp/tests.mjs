@@ -103,3 +103,40 @@ test('payouts conserve the prize pool including tied positions and rounding',()=
  const p=payouts(e);assert.equal(p.pool,5082);assert.equal(p.awards.reduce((n,a)=>n+a.cents,0)+p.unallocated,p.pool);assert.equal(p.unallocated,0);
  e.paid=[e.entries.find(x=>!p.awards.some(a=>a.id===x.id)).id];assert.equal(validateWorkspace(workspace(e),'SCD'),false);
 });
+
+import {matchRules,setScore,startMatch} from './engine.mjs';
+import {validateLocations,boardPool,boardKey} from './locations.mjs';
+const venue=(id='venue1')=>({id,name:'Test Hall',active:true,address1:'',address2:'',city:'',state:'',postal:'',country:'',contactName:'',phone:'',email:'',website:'',notes:'',boards:[{id:1,label:'Board 1',dartType:'Steel tip',type:'Bristle',model:'',platform:'',enabled:true},{id:2,label:'Board 2',dartType:'Soft tip',type:'Electronic',model:'',platform:'',enabled:true}]});
+test('mixed 01 and Cricket sets advance to next game, then clinch without playing unnecessary sets',()=>{
+ const e=mk(2,'single');e.matchPlan=[rules,{...rules,game:'cricket',cricket:'noscore'},rules];const m=e.matches[0];
+ startMatch(e,m);addVisit(m.game,{darts:[{n:1,m:2}]});assert.equal(finalize(e,m),false);assert.equal(m.game.rules.game,'cricket');assert.deepEqual(setScore(m),[1,0]);assert.equal(m.result,null);assert.ok(validateWorkspace(workspace(e),'SCD'));
+ for(const n of [20,19,18,17,16,15,25]){
+  if(n===25){addVisit(m.game,{darts:[{n:25,m:2},{n:25,m:1}]});break}
+  addVisit(m.game,{darts:[{n,m:3},{n:0,m:0},{n:0,m:0}]});addVisit(m.game,{darts:[{n:0,m:0},{n:0,m:0},{n:0,m:0}]});
+ }
+ assert.equal(finalize(e,m),true);assert.deepEqual(m.result.sets,[2,0]);assert.ok(champion(e));assert.ok(validateWorkspace(workspace(e),'SCD'));
+ const forged=structuredClone(e);forged.matches[0].completedGames[0].legs[0]=99;assert.equal(validateWorkspace(workspace(forged),'SCD'),false);
+});
+test('three-set decider and immutable completed set',()=>{
+ const e=mk(2,'single');e.matchPlan=[rules,rules,rules];const m=e.matches[0];startMatch(e,m);addVisit(m.game,{darts:[{n:1,m:2}]});finalize(e,m);
+ const before=structuredClone(workspace(e));
+ addVisit(m.game,{total:0,used:3});addVisit(m.game,{darts:[{n:1,m:2}]});assert.equal(finalize(e,m),false);
+ addVisit(m.game,{darts:[{n:1,m:2}]});assert.equal(finalize(e,m),true);assert.deepEqual(m.result.sets,[2,1]);assert.ok(validateWorkspace(workspace(e),'SCD'));assert.ok(validateTransition(before,workspace(e)));
+ const altered=structuredClone(workspace(e));altered.events[0].matches[0].completedGames[0].legs[0]=7;assert.equal(validateTransition(before,altered),false);
+});
+test('invalid even-length plan and inconsistent first set rejected',()=>{
+ const e=mk(2,'single');e.matchPlan=[rules,rules];assert.equal(validateWorkspace(workspace(e),'SCD'),false);e.matchPlan=[{...rules,start:301}];assert.equal(validateWorkspace(workspace(e),'SCD'),false);
+});
+test('venue inventory filters dart type and unavailable equipment',()=>{
+ const l=venue();const e=mk(2,'single');e.locationId=l.id;e.equipment='Steel tip';const w={...workspace(e),locations:[l]};assert.ok(validateLocations(w.locations));assert.deepEqual(boardPool(w,e).map(b=>b.id),[1]);e.matches[0].board=2;assert.equal(validateWorkspace(w,'SCD'),false);e.matches[0].board=1;assert.ok(validateWorkspace(w,'SCD'));l.boards[0].enabled=false;assert.equal(validateWorkspace(w,'SCD'),false);
+});
+test('separate locations can use the same board number but not duplicate boards within one location',()=>{
+ const a=mk(2,'single'),b=mk(2,'single');b.id='event2';b.entries.forEach(x=>{x.name+=' other';x.members=x.members.map(m=>m+' other')});a.locationId='venue1';b.locationId='venue2';a.equipment=b.equipment='Steel tip';a.matches[0].board=b.matches[0].board=1;
+ const w={...workspace(a),events:[a,b],locations:[venue(),venue('venue2')]};assert.notEqual(boardKey(a,1),boardKey(b,1));assert.ok(validateWorkspace(w,'SCD'));b.locationId='venue1';assert.equal(validateWorkspace(w,'SCD'),false);
+});
+test('active assignment prevents changing location inventory; contact edits remain possible',()=>{
+ const e=mk(2,'single');e.locationId='venue1';e.equipment='Steel tip';e.matches[0].board=1;const w={...workspace(e),locations:[venue()]};const n=structuredClone(w);n.locations[0].phone='555-0100';assert.ok(validateTransition(w,n));n.locations[0].boards[0].model='New model';assert.equal(validateTransition(w,n),false);
+});
+test('invalid contact and duplicate board labels rejected',()=>{
+ const l=venue();l.email='bad';assert.equal(validateLocations([l]),false);l.email='';l.boards[1].label=l.boards[0].label;assert.equal(validateLocations([l]),false);
+});
