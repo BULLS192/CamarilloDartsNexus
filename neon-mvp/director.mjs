@@ -17,6 +17,7 @@ export function rosterFromText(text,draw,mode){
  });
 }
 export function selectRegistrations(d){
+ if(d.fee>0&&d.registrations.some(r=>r.paid&&!r.checked))fail('Check in or reverse the payment record for paid entrants who are not checked in.');
  const rows=d.registrations.filter(r=>r.checked);
  if(d.fee>0&&rows.some(r=>!r.paid))fail('Every checked-in registration must have its entry fee recorded before starting.');
  if(rows.length<2)fail('At least two checked-in registrations are required.');
