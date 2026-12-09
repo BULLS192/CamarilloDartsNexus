@@ -44,14 +44,13 @@ const state = {
   matchSides: [],
   standings: [],
   view: 'overview',
+  matchMode: 'tournament',
 };
 
 const NAV = [
   ['overview', '⌂', 'Overview', ['organization.view'], 'people'],
   ['members', '◎', 'Members', ['members.view'], 'people'],
-  ['competitions', 'C', 'Competitions', ['competitions.view'], 'competitions'],
-  ['leagues', 'L', 'Leagues', ['leagues.view'], 'leagues'],
-  ['tournaments', 'B', 'Tournaments', ['tournaments.view'], 'tournaments'],
+  ['match-center', '◎', 'Match Center', ['leagues.view', 'tournaments.view'], null],
   ['teams', 'T', 'Teams', ['teams.view'], 'teams'],
   ['schedule', 'S', 'Schedule', ['matches.view'], 'matches'],
   ['standings', '≡', 'Standings', ['standings.view'], 'standings'],
@@ -285,8 +284,16 @@ function renderShell() {
   renderView();
 }
 
+function availableMatchModes() {
+  return ['tournament', 'league'].filter((mode) => mode === 'league'
+    ? hasPermission('leagues.view') && moduleEnabled('leagues')
+    : hasPermission('tournaments.view') && moduleEnabled('tournaments'));
+}
+function navAvailable([key, , , required, moduleKey]) {
+  return canAny(required) && moduleEnabled(moduleKey) && (key !== 'match-center' || availableMatchModes().length > 0);
+}
 function renderNav() {
-  const available = NAV.filter(([, , , required, moduleKey]) => canAny(required) && moduleEnabled(moduleKey));
+  const available = NAV.filter(navAvailable);
   if (!available.some(([key]) => key === state.view)) state.view = 'overview';
   nav.innerHTML = available.map(([key, icon, label]) => `<button class="nav-btn ${state.view === key ? 'active' : ''}" data-view="${key}"><b>${icon}</b><span>${label}</span></button>`).join('');
   nav.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => {
@@ -300,9 +307,7 @@ function renderView() {
   const views = {
     overview: renderOverview,
     members: renderMembers,
-    competitions: renderCompetitions,
-    leagues: renderLeagues,
-    tournaments: renderTournaments,
+    'match-center': renderMatchCenter,
     teams: renderTeams,
     schedule: renderSchedule,
     standings: renderStandings,
@@ -321,7 +326,7 @@ function renderOverview() {
     <section class="hero"><div class="eyebrow">${escapeHtml(org.name)} · NEXUS ORGANIZATION</div><h2>${escapeHtml(state.identity.display_name)}</h2><p>One NEXUS identity, organization-scoped roles, and one shared competition engine for leagues, tournaments, recurring events and challenges.</p></section>
     <div class="kpi-grid">${cards.map(([value, label]) => `<div class="kpi"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`).join('')}</div>
     <div class="section-head"><div><h3>Shared NEXUS modules</h3><p>The engine is platform-level; this organization controls only its records and configuration.</p></div></div>
-    <div class="module-grid">${NAV.filter(([, , , req, moduleKey]) => canAny(req) && moduleEnabled(moduleKey)).map(([key, , label]) => `<div class="module-card"><b>${escapeHtml(label)}</b><p>${moduleDescription(key)}</p></div>`).join('')}</div>`;
+    <div class="module-grid">${NAV.filter(navAvailable).map(([key, , label]) => `<div class="module-card"><b>${escapeHtml(label)}</b><p>${moduleDescription(key)}</p></div>`).join('')}</div>`;
 }
 
 function renderMembers() {
@@ -351,7 +356,7 @@ function renderCompetitionBuilder(forcedType = null) {
     ['weekly_event', 'Weekly Event'],
     ['sling', 'Sling / Challenge'],
     ['special_event', 'Special Event'],
-  ].filter(([type]) => canCreateType(type) && (!forcedType || forcedType === type));
+  ].filter(([type]) => canCreateType(type) && (!forcedType || (forcedType === 'tournament' ? ['tournament','weekly_event','special_event'].includes(type) : forcedType === type)));
   if (!allowedTypes.length) {
     showToast('Your role cannot create this competition type.');
     return;
@@ -380,7 +385,7 @@ async function createCompetition(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const type = String(form.get('competition_type') || '');
-  if (!canCreateType(type)) {
+  if (!canCreateType(type) || (state.view === 'match-center' && (state.matchMode === 'league' ? type !== 'league' : !['tournament','weekly_event','special_event'].includes(type)))) {
     showToast('Your role cannot create this competition type.');
     return;
   }
@@ -407,13 +412,28 @@ async function createCompetition(event) {
   try {
     await apiWrite('nexus_competitions', 'POST', payload);
     await loadOrganization();
-    if (state.view === 'leagues') renderLeagues();
-    else if (state.view === 'tournaments') renderTournaments();
-    else renderCompetitions();
+    renderView();
     showToast(`${payload.name} created as a draft.`);
   } catch (error) {
     if (status) status.textContent = error.message || 'Unable to create competition.';
   }
+}
+
+function renderMatchCenter() {
+  const modes = availableMatchModes();
+  if (!modes.length) { content.innerHTML = '<div class="empty">No competition modes are available to your role.</div>'; return; }
+  if (!modes.includes(state.matchMode)) state.matchMode = modes[0];
+  if (state.matchMode === 'league') renderLeagues(); else renderTournaments();
+  const modeBar = document.createElement('section');
+  modeBar.className = 'card';
+  modeBar.style.marginBottom = '18px';
+  modeBar.innerHTML = '<div class="eyebrow">NEXUS · MATCH CENTER</div><h2>Match Center</h2><p class="muted">One organization, one competition engine. Select a mode.</p><div role="group" aria-label="Competition mode" style="display:flex;gap:8px;flex-wrap:wrap">' + modes.map(mode => '<button type="button" data-match-mode="' + mode + '" aria-pressed="' + (state.matchMode === mode) + '" class="btn ' + (state.matchMode === mode ? 'primary' : '') + '">' + (mode === 'league' ? 'League' : 'Tournament') + '</button>').join('') + '</div>';
+  content.prepend(modeBar);
+  modeBar.querySelectorAll('[data-match-mode]').forEach(button => button.addEventListener('click', () => {
+    if (!availableMatchModes().includes(button.dataset.matchMode)) return;
+    state.matchMode = button.dataset.matchMode;
+    renderMatchCenter();
+  }));
 }
 
 function renderLeagues() {
@@ -425,7 +445,7 @@ function renderLeagues() {
 function renderTournaments() {
   const rows = state.competitions.filter((c) => c.competition_type !== 'league');
   content.innerHTML = `<div class="section-head"><div><h3>Tournaments & events</h3><p>Tournaments, weekly events, slings and special events all use the shared competition engine. Bracket Engine V2 plugs into these records next.</p></div>${hasPermission('tournaments.create') ? '<button class="btn primary" id="newTournamentBtn">+ New event</button>' : ''}</div>${competitionRows(rows)}<div id="competitionBuilder"></div>`;
-  $('#newTournamentBtn')?.addEventListener('click', () => renderCompetitionBuilder());
+  $('#newTournamentBtn')?.addEventListener('click', () => renderCompetitionBuilder('tournament'));
 }
 
 function renderTeams() {
@@ -459,7 +479,7 @@ function moduleDescription(key) {
   return ({
     overview: 'Organization snapshot, roles and activity.',
     members: 'Canonical NEXUS identities and organization memberships.',
-    competitions: 'One engine for every league, tournament, weekly event and challenge.',
+    'match-center': 'Unified Tournament and League workspace with organization-scoped access.',
     leagues: 'League configuration, seasons, registration and director controls.',
     tournaments: 'Tournament and recurring-event configuration; Bracket Engine V2 connects here.',
     teams: 'Rosters, captains, lineups and team operations.',
@@ -506,6 +526,7 @@ orgPicker.addEventListener('change', async () => {
   state.selected = next;
   localStorage.setItem('nexus_last_org_id', next.organization_id);
   state.view = 'overview';
+  state.matchMode = 'tournament';
   content.innerHTML = '<div class="empty">Loading organization…</div>';
   await loadOrganization();
   renderShell();
