@@ -2,7 +2,7 @@
 export function navigation(access,mode){
  const manager=Boolean(access?.manager),modes=access?.modes??[];
  return [
- ['Workspace',[['home','Dashboard'],['calendar','Calendar']]],
+ ['Workspace',[['home','Dashboard'],['my-player','My player profile'],['calendar','Calendar']]],
  ['Competitions',[...modes.map(m=>['competition-'+m,m==='League'?'Leagues':'Tournaments']),['create','Create competition'],['director','Registration'],...(mode==='Tournament'?[['series','Championships'],['major','Major events']]:[])]],
  ['Match operations',[['overview','Match center'],['boards','Board control']]],
  ['Directory',[['directory','Players & records'],['profiles','Player statistics'],...(manager?[['locations','Locations']]:[])]],

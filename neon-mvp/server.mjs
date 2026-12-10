@@ -3,6 +3,7 @@ import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelega
 import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
+import {ownPlayerView} from './player-portal.mjs';
 import {authorizedProfiles} from './profiles.mjs';
 import {proxyAuth} from './auth-proxy.mjs';
 import http from 'node:http';
@@ -71,7 +72,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.5'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.6'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -90,6 +91,12 @@ const server=http.createServer(async(req,res)=>{
     }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const ownMatch=path.match(/^\/api\/my-player\/([0-9a-f-]+)$/i);
+    if(req.method==='GET'&&ownMatch){
+      const org=user.orgs.find(o=>o.id===ownMatch[1]);if(!org)throw error(403,'Organization access required');
+      const {rows:[w]}=await pool.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1',[org.id]);
+      return send(res,200,{name:user.person.display_name,nexusId:user.person.nexus_id,...ownPlayerView(w?.state,user.person.nexus_id)});
+    }
     if(req.method==='GET'&&path==='/api/profiles'){
       const allowed=user.orgs.filter(o=>!o.access.readOnly);if(!allowed.length)throw error(403,'Director access required');
       const {rows}=await pool.query('SELECT organization_id,state FROM nexus_mvp.workspaces WHERE organization_id=ANY($1::uuid[])',[allowed.map(o=>o.id)]);

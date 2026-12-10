@@ -29,12 +29,12 @@ async function setup(t){const {publicKey,privateKey}=await generateKeyPair('EdDS
  return {pool,call,token};}
 test('A1/A5 actual HTTP routes reject anonymous, bad issuer and cross-org access; enforce mode and manager scope',async t=>{
  const {call,token}=await setup(t),a=await token(owner),v=await token(viewer),d=await token(director);
- const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.5');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
- const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 5/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+ const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.6');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+ const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 6/);assert.equal(page.headers.get('x-frame-options'),'DENY');
  assert.equal((await call('/api/me')).status,401);assert.equal((await call('/api/me','GET','invalid')).status,401);assert.equal((await call('/api/me','GET',await token(owner,'https://wrong.invalid'))).status,401);
  assert.equal((await call('/api/me','GET',a)).body.orgs[0].access.owner,true);
  assert.equal((await call('/api/workspace/'+foreign,'GET',a)).status,403);
- assert.equal((await call('/api/backup/'+org.id,'GET',v)).status,403);assert.equal((await call('/api/admin/'+org.id,'GET',d)).status,403);
+ assert.equal((await call('/api/my-player/'+foreign,'GET',v)).status,403);const mine=await call('/api/my-player/'+org.id,'GET',v);assert.equal(mine.status,200);assert.deepEqual(mine.body.events,[]);assert.equal(mine.body.state,undefined);assert.equal((await call('/api/backup/'+org.id,'GET',v)).status,403);assert.equal((await call('/api/admin/'+org.id,'GET',d)).status,403);
  assert.equal((await call('/api/workspace/'+org.id,'PUT',v,{})).status,403);
  const projected=(await call('/api/workspace/'+org.id,'GET',v)).body.state;assert.equal(projected.drafts,undefined);assert.equal(projected.events[0].paid,undefined);
  assert.equal((await call('/api/watch/'+org.id+'/event')).status,404);
