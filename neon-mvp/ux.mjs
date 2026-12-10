@@ -27,3 +27,10 @@ export function calendarPeriod(rows,day,period){
  const start=new Date(day+'T00:00:00Z');if(period==='week')start.setUTCDate(start.getUTCDate()-start.getUTCDay());
  return Array.from({length:period==='week'?7:1},(_,i)=>{const date=new Date(start);date.setUTCDate(date.getUTCDate()+i);const key=date.toISOString().slice(0,10);return {date:key,rows:rows.filter(r=>r.date===key)};});
 }
+
+export function hasUnsubmittedScore(mode,total,darts){return mode==='total'?String(total??'').trim()!=='':Array.isArray(darts)&&darts.length>0;}
+export function scoreRefreshDecision({sameContext,dirty,oldVersion,newVersion,available}){
+ if(!sameContext||dirty)return 'defer';
+ return !available||oldVersion!==newVersion?'render':'adopt';
+}
+export function boardStatus({occupied,reserved,enabled,active}){return occupied?'occupied':reserved?'reserved':enabled&&active!==false?'available':'unavailable';}
