@@ -30,7 +30,7 @@ state.majorEvents=[{id:'major-demo',name:'Practice Championship Weekend',startDa
 const players=Array.from({length:8},(_,i)=>({nexus_id:'NX-'+String(i+1).padStart(7,'0'),display_name:i===0?person.display_name:'Demo Player '+i}));
 const members=players.slice(0,4).map((p,i)=>({...p,membership_id:'membership-'+i,roles:i===0?['owner']:i===1?['scorer']:i===2?['captain']:['player'],access:accessPolicy(i===0?['owner']:i===1?['scorer']:i===2?['captain']:['player']),editable:i!==0}));
 let training=trainingCommand(null,{action:'create',config:{count:8,game:'301',best:1,boards:4}});training=trainingCommand(training,{action:'advance',ticks:2});
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});const dir='../review-screens';mkdirSync(dir,{recursive:true});const entries=[],issues=[];
+const browser=await chromium.launch({headless:true,channel:'chrome',args:['--no-sandbox']});const dir='../review-screens';mkdirSync(dir,{recursive:true});const entries=[],issues=[];
 const base='https://nexus.omnidite.com';let rev=12;
 const assets={'/':{body:readFileSync('./public/index.html'),contentType:'text/html'},'/app.css':{body:readFileSync('./public/app.css'),contentType:'text/css'},'/app.js':{body:readFileSync('./public/app.js'),contentType:'text/javascript'}};
 async function pageFor(role='owner',size={width:1440,height:1000},watch=false){
