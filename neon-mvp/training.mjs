@@ -32,7 +32,7 @@ export function trainingView(s){
 }
 export function trainingRevision(row,c,actor,hash){
  const revision=Number(row?.revision??0);
- if(row?.last_operation===c.operationId){if(row.last_actor!==actor||row.last_request_hash!==hash)throw Object.assign(Error('Training operation ID already used'),{status:409});return {revision,duplicate:true};}
+ if(row?.last_operation&&row.last_operation===c.operationId){if(row.last_actor!==actor||row.last_request_hash!==hash)throw Object.assign(Error('Training operation ID already used'),{status:409});return {revision,duplicate:true};}
  if(!Number.isSafeInteger(c.expectedRevision)||c.expectedRevision!==revision)throw Object.assign(Error('Training session changed on another device. Refresh before continuing.'),{status:409});
  return {revision:revision+1,duplicate:false};
 }

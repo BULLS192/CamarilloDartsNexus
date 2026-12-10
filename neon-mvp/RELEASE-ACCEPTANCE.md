@@ -68,3 +68,5 @@ Scorer delegation added (existing member, owner-only, organization-wide started/
 
 ## RC13 shared persistent training candidate
 Separate organization-scoped training_sessions table, manager-only GET/POST, advisory transaction lock, revision compare-and-swap, exact last-operation retry, server-generated bounded fictional state and workspace replay validation, manual scoring and advance batches, refresh across devices. No real workspace or match operations written. Tests use actual HTTP handler with isolated adapter; real multi-device authenticated session still requires operational verification. Existing local large stress sandbox retained. No stable V1.0 claim until required gates verified or explicitly waived by founder.
+
+RC13 first build rejected a missing-operation-ID edge case in trainingRevision; guard now requires a previously stored nonempty operation ID. No failed build promoted. Actual PostgreSQL temporary copy of training table: initial revision 1, conditional update to 2, stale conditional update affected zero rows; single session row verified. No persistent test session or score or role override written.
