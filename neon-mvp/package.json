@@ -1,13 +1,13 @@
 {
   "name": "nexus-neon-mvp",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs",
+    "build": "esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {

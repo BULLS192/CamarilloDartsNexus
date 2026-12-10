@@ -1,0 +1,63 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {once} from 'node:events';import {generateKeyPair,SignJWT} from 'jose';import {createNexusServer} from './server.mjs';import {blankWorkspace} from './access.mjs';import {buildBracket,settle,ready} from './engine.mjs';
+const org={id:'11111111-1111-4111-8111-111111111111',name:'Synthetic SCD'},foreign='22222222-2222-4222-8222-222222222222',issuer='https://isolated-auth.invalid';
+const owner='33333333-3333-4333-8333-333333333333',viewer='44444444-4444-4444-8444-444444444444',director='55555555-5555-4555-8555-555555555555';
+const copy=x=>structuredClone(x),reply=rows=>({rows,rowCount:rows.length});
+function fixture(){const s=blankWorkspace(org.name);const entries=Array.from({length:4},(_,i)=>({id:'P'+i,name:'Practice '+i,members:['Practice '+i]}));const e={id:'event',name:'Practice tournament',org:org.name,mode:'Tournament',format:'double',rules:{game:'01',start:301,in:'open',out:'double',cricket:'standard',best:1},entries,matches:buildBracket(entries.map(x=>x.id),'double'),fee:0,added:0,deduction:0,paid:[]};settle(e);s.events=[e];s.selected=e.id;return s;}
+function fakePool(){
+ const store={state:fixture(),revision:1,operations:new Map(),audits:0,roles:new Map([[owner,['owner']],[viewer,['player']],[director,['tournament_director']]])};let tail=Promise.resolve();
+ const query=async(sql,a=[])=>{
+ if(sql.startsWith('UPDATE nexus_mvp.identity_claims'))return reply(store.roles.has(a[0])?[{person_id:a[0]}]:[]);
+ if(sql.startsWith('SELECT id,nexus_id,display_name FROM nexus_import.nexus_people'))return reply([{id:a[0],nexus_id:a[0],display_name:'Practice member'}]);
+ if(sql.startsWith('SELECT o.id,o.name,'))return reply(store.roles.has(a[0])?[{...org,roles:store.roles.get(a[0])}]:[]);
+ if(sql.startsWith('SELECT CASE WHEN bool_or'))return reply([{roles:store.roles.get(a[1])??[]}]);
+ if(sql.startsWith('SELECT 1 FROM nexus_mvp.workspaces'))return reply([{'?column?':1}]);
+ if(sql.startsWith('SELECT revision::text,locations FROM nexus_mvp.global_locations'))return reply([{revision:'1',locations:[]}]);
+ if(sql.startsWith('SELECT e->>'))return reply([]);
+ if(sql.startsWith('SELECT revision::text,state FROM nexus_mvp.workspaces'))return reply(a[0]===org.id?[{revision:String(store.revision),state:copy(store.state)}]:[]);
+ if(sql.startsWith('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations'))return reply(store.operations.has(a[1])?[copy(store.operations.get(a[1]))]:[]);
+ if(sql.startsWith('UPDATE nexus_mvp.workspaces SET state=')){store.state=JSON.parse(a[1]);store.revision++;return reply([{revision:String(store.revision)}]);}
+ if(sql.startsWith('INSERT INTO nexus_mvp.workspace_audit')){store.audits++;return reply([]);}
+ if(sql.startsWith('INSERT INTO nexus_mvp.match_operations')){assert.ok(!store.operations.has(a[1]));store.operations.set(a[1],{actor_id:a[2],request_hash:a[6],result:JSON.parse(a[8])});return reply([]);}
+ if(sql.startsWith('SELECT o.name,w.state FROM nexus_mvp.workspaces'))return reply(a[0]===org.id?[{name:org.name,state:copy(store.state)}]:[]);
+ throw Error('Unexpected isolated test query: '+sql);
+ };
+ return {store,query,async connect(){let unlock;return {async query(sql,a){if(sql==='BEGIN'){const before=tail;tail=new Promise(r=>unlock=r);await before;return reply([]);}if(sql==='COMMIT'||sql==='ROLLBACK'){unlock();return reply([]);}return query(sql,a);},release(){}};}};
+}
+async function setup(t){const {publicKey,privateKey}=await generateKeyPair('EdDSA');const pool=fakePool(),server=createNexusServer({pool,authBaseUrl:issuer+'/auth',jwks:publicKey});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>{server.close(r);server.closeAllConnections();}));const base='http://127.0.0.1:'+server.address().port;
+ const token=async(id,iss=issuer)=>new SignJWT({}).setProtectedHeader({alg:'EdDSA'}).setIssuer(iss).setSubject(id).setExpirationTime('5m').sign(privateKey);
+ const call=async(path,method='GET',jwt=null,body,headers={})=>{const r=await fetch(base+path,{method,headers:{...(jwt?{Authorization:'Bearer '+jwt}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});return {status:r.status,headers:r.headers,body:(r.headers.get('content-type')||'').includes('application/json')?await r.json():await r.text()};};
+ return {pool,call,token};}
+test('A1/A5 actual HTTP routes reject anonymous, bad issuer and cross-org access; enforce mode and manager scope',async t=>{
+ const {call,token}=await setup(t),a=await token(owner),v=await token(viewer),d=await token(director);
+ const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.2');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+ const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 2/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+ assert.equal((await call('/api/me')).status,401);assert.equal((await call('/api/me','GET','invalid')).status,401);assert.equal((await call('/api/me','GET',await token(owner,'https://wrong.invalid'))).status,401);
+ assert.equal((await call('/api/me','GET',a)).body.orgs[0].access.owner,true);
+ assert.equal((await call('/api/workspace/'+foreign,'GET',a)).status,403);
+ assert.equal((await call('/api/backup/'+org.id,'GET',v)).status,403);assert.equal((await call('/api/admin/'+org.id,'GET',d)).status,403);
+ assert.equal((await call('/api/workspace/'+org.id,'PUT',v,{})).status,403);
+ const projected=(await call('/api/workspace/'+org.id,'GET',v)).body.state;assert.equal(projected.drafts,undefined);assert.equal(projected.events[0].paid,undefined);
+ assert.equal((await call('/api/watch/'+org.id+'/event')).status,404);
+ assert.equal((await call('/api/auth/sign-in/email','POST',null,{}, {Origin:'https://foreign.invalid'})).status,403);
+});
+test('A3 actual score HTTP handler: two concurrent simulated clients, idempotent retry, stale revision and revoked role',async t=>{
+ const {call,token,pool}=await setup(t),a=await token(owner),d=await token(director),v=await token(viewer),e=pool.store.state.events[0],ms=e.matches.filter(m=>ready(e,m)),url='/api/score/'+org.id;
+ const cmd=(m,action,expectedVersion,input)=>({operationId:randomUUID(),eventId:e.id,matchId:m.id,expectedVersion,action,...(input?{input}:{})});
+ const starts=await Promise.all(ms.map((m,i)=>call(url,'POST',i?a:d,cmd(m,'start',0))));assert.ok(starts.every(x=>x.status===200));assert.notEqual(pool.store.state.events[0].matches[0].board,pool.store.state.events[0].matches[1].board);
+ const visit=cmd(ms[0],'visit',1,{total:180,used:3}),before=pool.store.revision;
+ const results=await Promise.all([call(url,'POST',a,visit),call(url,'POST',a,visit)]);assert.ok(results.every(x=>x.status===200));assert.equal(results.filter(x=>x.body.duplicate).length,1);assert.equal(pool.store.revision,before+1);assert.equal(pool.store.operations.size,3);
+ assert.equal((await call(url,'POST',a,cmd(ms[0],'visit',1,{total:180,used:3}))).status,409);assert.equal((await call(url,'POST',d,visit)).status,409);
+ assert.equal((await call(url,'POST',a,{...visit,input:{total:60,used:3}})).status,409);
+ const other=await call(url,'POST',d,cmd(ms[1],'visit',1,{total:180,used:3}));assert.equal(other.status,200);
+ assert.equal(pool.store.state.events[0].matches[0].game.leg.remaining[0],121);assert.equal(pool.store.state.events[0].matches[1].game.leg.remaining[0],121);
+ assert.equal((await call(url,'POST',v,cmd(ms[0],'visit',2,{total:0,used:3}))).status,403);
+ pool.store.roles.set(director,['player']);assert.equal((await call(url,'POST',d,cmd(ms[1],'visit',2,{total:0,used:3}))).status,403);assert.equal(pool.store.audits,4);
+});
+test('A2/A6 public privacy and verified backup HTTP paths',async t=>{
+ const {call,token,pool}=await setup(t),a=await token(owner),v=await token(viewer);
+ pool.store.state.events[0].published=true;
+ const publicView=await call('/api/watch/'+org.id+'/event');assert.equal(publicView.status,200);assert.equal(publicView.body.event.paid,undefined);assert.equal(publicView.body.event.entries,undefined);
+ const b=await call('/api/backup/'+org.id,'GET',a);assert.equal(b.status,200);assert.ok(b.body.sha256);assert.equal((await call('/api/backup-validate/'+org.id,'POST',a,b.body)).status,200);
+ const corrupted=copy(b.body);corrupted.state.events[0].name='Altered';assert.equal((await call('/api/backup-validate/'+org.id,'POST',a,corrupted)).status,422);
+ assert.equal((await call('/api/backup-validate/'+org.id,'POST',v,b.body)).status,403);assert.equal(pool.store.revision,1);assert.equal(pool.store.operations.size,0);
+});

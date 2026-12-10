@@ -6,6 +6,8 @@ import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs
 import {authorizedProfiles} from './profiles.mjs';
 import {proxyAuth} from './auth-proxy.mjs';
 import http from 'node:http';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as same} from 'node:util';
@@ -15,11 +17,9 @@ import pg from 'pg';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {validateWorkspace,validateTransition} from './validation.mjs';
 
-const {DATABASE_URL,NEON_AUTH_BASE_URL,NEON_AUTH_JWKS_URL}=process.env;
-if(!DATABASE_URL||!NEON_AUTH_BASE_URL||!NEON_AUTH_JWKS_URL)throw Error('Missing server environment configuration');
+// The server factory accepts only in-process dependencies. Production startup never uses test credentials or storage.
+export function createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks}){
 const issuer=new URL(NEON_AUTH_BASE_URL).origin;
-const jwks=createRemoteJWKSet(new URL(NEON_AUTH_JWKS_URL));
-const pool=new pg.Pool({connectionString:DATABASE_URL,max:5,connectionTimeoutMillis:12000,statement_timeout:10000});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8']};
 function send(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
@@ -71,7 +71,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.1'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.2'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -261,4 +261,12 @@ const server=http.createServer(async(req,res)=>{
     }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
   }catch(e){if(!e.status)console.error('Request failed',e.code||e.name);send(res,e.status||503,{error:e.status?e.message:'Service unavailable; retry or contact NEXUS administrator.'})}
 });
-server.listen(Number(process.env.PORT||8787),'0.0.0.0',()=>console.log('NEXUS production MVP started'));
+return server;
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
+ const {DATABASE_URL,NEON_AUTH_BASE_URL,NEON_AUTH_JWKS_URL}=process.env;
+ if(!DATABASE_URL||!NEON_AUTH_BASE_URL||!NEON_AUTH_JWKS_URL)throw Error('Missing server environment configuration');
+ const pool=new pg.Pool({connectionString:DATABASE_URL,max:5,connectionTimeoutMillis:12000,statement_timeout:10000});
+ createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks:createRemoteJWKSet(new URL(NEON_AUTH_JWKS_URL))}).listen(Number(process.env.PORT||8787),'0.0.0.0',()=>console.log('NEXUS production MVP started'));
+}
+
