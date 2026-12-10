@@ -29,8 +29,8 @@ async function setup(t){const {publicKey,privateKey}=await generateKeyPair('EdDS
  return {pool,call,token};}
 test('A1/A5 actual HTTP routes reject anonymous, bad issuer and cross-org access; enforce mode and manager scope',async t=>{
  const {call,token}=await setup(t),a=await token(owner),v=await token(viewer),d=await token(director);
- const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.3');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
- const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 3/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+ const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.4');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+ const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 4/);assert.equal(page.headers.get('x-frame-options'),'DENY');
  assert.equal((await call('/api/me')).status,401);assert.equal((await call('/api/me','GET','invalid')).status,401);assert.equal((await call('/api/me','GET',await token(owner,'https://wrong.invalid'))).status,401);
  assert.equal((await call('/api/me','GET',a)).body.orgs[0].access.owner,true);
  assert.equal((await call('/api/workspace/'+foreign,'GET',a)).status,403);

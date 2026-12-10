@@ -524,3 +524,18 @@ test('V1 release workflow: calendar to registered bracket to confirmed player re
 
 import {runExpandedSandbox} from './sandbox.mjs';
 test('expanded sandbox exercises 13 reproducible acceptance scenarios without production writes',()=>{const results=runExpandedSandbox();assert.equal(results.length,13);for(const r of results){console.log('SANDBOX '+r.name+' | '+(r.passed?'PASS':'FAIL')+' | matches='+r.scored+' visits='+r.visits+' | '+r.detail);assert.ok(r.passed,r.name+': '+r.detail);}assert.deepEqual(runExpandedSandbox(),results);console.log('SANDBOX TOTAL matches='+results.reduce((n,r)=>n+r.scored,0)+' visits='+results.reduce((n,r)=>n+r.visits,0));});
+
+import {newSimulation,simStep,simEvent,simSummary,setSkill,takeOver,releaseManual,manualCommand,parsePracticeDarts,runStressCase} from './interactive-sandbox.mjs';
+test('interactive sandbox uses reproducible seeded legal scores, multiple boards and manual takeover',()=>{
+ const config={count:8,format:'double',game:'501',best:3,boards:3,seed:123},a=newSimulation(config),b=newSimulation(config);
+ assert.deepEqual(a,b);const p=Object.keys(a.skills)[0];setSkill(a,p,'expert','steady');setSkill(b,p,'expert','steady');simStep(a);simStep(b);assert.deepEqual(a,b);assert.equal(simSummary(a).active,3);
+ const m=simEvent(a).matches.find(m=>m.board),id=m.id;takeOver(a,id);const old=commandVersion(m);simStep(a);assert.equal(commandVersion(m),old);manualCommand(a,'visit',{darts:parsePracticeDarts('S20 MISS T20')},old);assert.throws(()=>manualCommand(a,'visit',{total:60,used:3},old));manualCommand(a,'undo');releaseManual(a);assert.throws(()=>setSkill(a,p,'beginner','normal'));
+ for(let i=0;!a.done&&i<10000;i++)simStep(a);assert.ok(a.done);assert.ok(simSummary(a).champion);assert.ok(validateWorkspace(a.state,a.state.org));assert.equal(simSummary(a).placements.length,8);
+});
+test('interactive simulation handles 128 entries, odd triples, full league and variable cricket scoring',()=>{
+ for(const config of [{count:128,game:'301',best:1,boards:32},{count:18,draw:'blind3',game:'301',format:'double',best:1},{count:6,format:'league',game:'cricket',best:1}]){
+ const s=newSimulation(config);for(let i=0;!s.done&&i<10000;i++)simStep(s);assert.ok(s.done);assert.ok(validateWorkspace(s.state,s.state.org));assert.equal(simSummary(s).active,0);if(config.format==='league')assert.equal(simSummary(s).completed,15);}
+});
+test('100 seeded stress competitions finish with reconciled placements or standings',()=>{
+ let matches=0,visits=0;for(let i=0;i<100;i++){const r=runStressCase(i);matches+=r.matches;visits+=r.visits;}assert.ok(matches>=500&&visits>matches);console.log('INTERACTIVE STRESS 100 competitions, '+matches+' matches, '+visits+' visits');
+});

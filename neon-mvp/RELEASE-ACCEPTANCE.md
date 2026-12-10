@@ -47,3 +47,6 @@ Production post-check: one workspace, five shared locations, 38 boards, five con
 
 ## RC3 expanded sandbox
 One-click, browser-local deterministic simulation runs 13 cases (five original and eight detailed); detailed reports contain fictional match results, visits, winners and league standings, and can be exported as JSON. Production records are never passed into the suite. Build executes identical scenario code; no live OTP, real multi-device or official rule acceptance is inferred.
+
+## RC4 interactive Sandbox 2.0
+User confirmed RC3 displayed all 13 passes in their browser. RC4 adds isolated seeded fictional competition generation, editable skill/consistency prior to play, legal probabilistic segment visits, board capacity and player availability, pause/resume/step/fast finish, manual takeover with total or segment entry and undo, live bracket and league standings, 100/200 competition batch stress runs. In-memory only, refresh clears state, no actual database or physical multi-device writes. Live authenticated multi-device isolated database remains a separate gate. Automated 100-case batch and 128-player run required for deployment.
