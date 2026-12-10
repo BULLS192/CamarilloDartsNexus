@@ -509,3 +509,15 @@ test('role delegation is owner-only, protects self and admin/owner roles and ref
  const actor={personId:'A',access:accessPolicy(['owner'])},member={person_id:'B',status:'active',base_roles:['player']};assert.ok(mayDelegate(actor,member));assert.equal(mayDelegate({...actor,access:accessPolicy(['admin'])},member),false);assert.equal(mayDelegate(actor,{...member,person_id:'A'}),false);assert.equal(mayDelegate(actor,{...member,base_roles:['admin','player']}),false);assert.equal(mayDelegate(actor,{...member,base_roles:['owner']}),false);assert.equal(mayDelegate(actor,{...member,status:'inactive'}),false);
  assert.deepEqual(normalizeDelegation(['player','league_director']),['league_director','player']);for(const x of [[],['owner'],['admin'],['player','player'],['unknown']])assert.throws(()=>normalizeDelegation(x));
 });
+
+test('V1 release workflow: calendar to registered bracket to confirmed player results to isolated recovery',()=>{
+ const w=fresh(),org={id:'SCD-test',name:'SCD'},t={config:{name:'Weekly acceptance',mode:'Tournament',kind:'weekly',draw:'singles',seeding:'seeded',format:'double',equipment:'Steel tip',fee:0,added:0,deduction:0,matchPlan:[rules],venue:'Synthetic hall',date:'',startTime:'19:00',series:'',division:'',locationId:null}};
+ let n=0;const uid=()=>String(++n);w.drafts=recurringDrafts(w,t,'2027-02-01',2,7,uid);const d=w.drafts[0];d.registrations=rosterFromText('Practice A\nPractice B\nPractice C\nPractice D','singles','Tournament');d.registrations.forEach(r=>r.checked=true);
+ const entries=makeEntries(selectRegistrations(d),d.draw,d.seeding,uid),{registrations,launchedEventId,id,...config}=d;
+ const e={...config,id:uid(),draftId:id,org:w.org,rules:config.matchPlan[0],entries,paid:[],matches:buildBracket(entries.map(x=>x.id),d.format)};settle(e);d.launchedEventId=e.id;w.events.push(e);w.selected=e.id;
+ assert.ok(validateWorkspace(w,'SCD'));assert.equal(calendarRows(w).length,2);
+ while(e.matches.some(m=>ready(e,m))){const m=e.matches.find(x=>ready(e,x));const op=(action,input)=>applyMatchCommand(w,{eventId:e.id,matchId:m.id,expectedVersion:commandVersion(m),action,input});op('start');op('visit',{darts:[{n:1,m:2}]});op('confirm');assert.ok(validateWorkspace(w,'SCD'));}
+ assert.ok(champion(e));assert.equal(bracketLayout(e.matches).flatMap(g=>g.nodes).length,e.matches.length);const profiles=competitionProfiles(w);assert.ok(profiles.length);assert.ok(playerMatchLog(w,profiles[0].key).length);
+ const viewer=projectWorkspace(w,'SCD',accessPolicy(['player']));assert.equal(viewer.drafts,undefined);assert.equal(viewer.events[0].paid,undefined);
+ const snapshot=makeBackup(org,10,1,w),restored=JSON.parse(JSON.stringify(snapshot));assert.ok(inspectBackup(restored,org).valid);assert.equal(champion(restored.state.events[0]),champion(e));assert.equal(calendarRows(restored.state).length,2);
+});
