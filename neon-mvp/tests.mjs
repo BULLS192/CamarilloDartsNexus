@@ -496,3 +496,16 @@ test('active concessions preserve visits and exclude incomplete scores from conf
 });
 test('player match history derives actual results and preserves event-local guest identities',()=>{const e=mk(2,'single');finishAll(e);const w=workspace(e),p=competitionProfiles(w)[0],rows=playerMatchLog(w,p.key);assert.equal(rows.length,1);assert.equal(rows[0].ppd,p.ppd);assert.equal(rows[0].won,true);assert.deepEqual(playerMatchLog(w,'missing'),[]);});
 test('recurring drafts skip existing dates and calendar omits launched registration duplicates',()=>{const w=fresh(),c={name:'Weekly',mode:'Tournament',kind:'weekly',draw:'singles',seeding:'seeded',format:'single',equipment:'Steel tip',fee:0,added:0,deduction:0,matchPlan:[rules],venue:'',date:'',startTime:'19:00',series:'',division:'',locationId:null};let n=0;const t={config:c},uid=()=>String(++n);w.drafts=recurringDrafts(w,t,'2027-01-01',3,7,uid);assert.deepEqual(w.drafts.map(d=>d.date),['2027-01-01','2027-01-08','2027-01-15']);assert.equal(recurringDrafts(w,t,'2027-01-01',3,7,uid).length,0);assert.equal(calendarRows(w).length,3);w.drafts[0].launchedEventId='x';assert.equal(calendarRows(w).length,2);assert.throws(()=>recurringDrafts(w,t,'2027-02-30',3,7,uid));});
+
+import {makeBackup,inspectBackup} from './backup.mjs';
+import {normalizeDelegation,mayDelegate} from './permissions.mjs';
+test('verified backup restores in isolation, rejects changed content and cross-org imports',()=>{
+ const e=mk(4,'double');finishAll(e);const state=workspace(e),org={id:'SCD-id',name:'SCD'};
+ const b=makeBackup(org,5,1,state,'2026-12-10T03:00:00Z'),roundtrip=JSON.parse(JSON.stringify(b));assert.equal(inspectBackup(roundtrip,org).confirmedMatches,6);assert.deepEqual(roundtrip.state,state);assert.notEqual(roundtrip.state,state);
+ const corrupted=structuredClone(roundtrip);corrupted.state.events[0].name='tampered';assert.throws(()=>inspectBackup(corrupted,org),/checksum/);assert.throws(()=>inspectBackup(b,{id:'CD-id',name:'Camarillo Darts'}),/organization/);
+ const forged=structuredClone(state);forged.events[0].matches[0].result.winner='unknown';assert.throws(()=>inspectBackup(makeBackup(org,5,1,forged),org),/integrity/);
+});
+test('role delegation is owner-only, protects self and admin/owner roles and refuses invalid roles',()=>{
+ const actor={personId:'A',access:accessPolicy(['owner'])},member={person_id:'B',status:'active',base_roles:['player']};assert.ok(mayDelegate(actor,member));assert.equal(mayDelegate({...actor,access:accessPolicy(['admin'])},member),false);assert.equal(mayDelegate(actor,{...member,person_id:'A'}),false);assert.equal(mayDelegate(actor,{...member,base_roles:['admin','player']}),false);assert.equal(mayDelegate(actor,{...member,base_roles:['owner']}),false);assert.equal(mayDelegate(actor,{...member,status:'inactive'}),false);
+ assert.deepEqual(normalizeDelegation(['player','league_director']),['league_director','player']);for(const x of [[],['owner'],['admin'],['player','player'],['unknown']])assert.throws(()=>normalizeDelegation(x));
+});

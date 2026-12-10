@@ -1,3 +1,5 @@
+import {makeBackup,inspectBackup} from './backup.mjs';
+import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelegation,mayDelegate,freshAccess} from './permissions.mjs';
 import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
@@ -34,7 +36,7 @@ async function identity(req){
     [sub]);
   if(!claim)throw error(403,'Verified account is not linked to an eligible NEXUS identity');
   const {rows:[person]}=await pool.query('SELECT id,nexus_id,display_name FROM nexus_import.nexus_people WHERE id=$1',[claim.person_id]);
-  const {rows:memberships}=await pool.query("SELECT o.id,o.name,array_agg(DISTINCT r.role_code) AS roles FROM nexus_import.nexus_organizations o JOIN nexus_import.nexus_organization_memberships m ON m.organization_id=o.id JOIN nexus_import.nexus_membership_roles r ON r.membership_id=m.id WHERE m.person_id=$1 AND m.status='active' AND o.status='active' AND r.role_code IN ('owner','admin','tournament_director','league_director','captain','player','member') GROUP BY o.id,o.name ORDER BY o.name",[person.id]);
+  const {rows:memberships}=await pool.query("SELECT o.id,o.name,"+effectiveRoleExpression+" AS roles FROM nexus_import.nexus_organizations o JOIN nexus_import.nexus_organization_memberships m ON m.organization_id=o.id "+roleJoins+" WHERE m.person_id=$1 AND m.status='active' AND o.status='active' AND "+roleFilter+" GROUP BY o.id,o.name,m.id,ov.roles ORDER BY o.name",[person.id]);
   const orgs=memberships.map(o=>({...o,access:accessPolicy(o.roles)}));
   if(!orgs.length)throw error(403,'No active NEXUS organization membership');
   return {person,orgs};
@@ -69,7 +71,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.32.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.34.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -93,6 +95,49 @@ const server=http.createServer(async(req,res)=>{
       const {rows}=await pool.query('SELECT organization_id,state FROM nexus_mvp.workspaces WHERE organization_id=ANY($1::uuid[])',[allowed.map(o=>o.id)]);
       const scopes=allowed.map(o=>({org:o.name,state:projectWorkspace(rows.find(w=>w.organization_id===o.id)?.state,o.name,o.access)}));
       return send(res,200,{organizations:allowed.map(o=>o.name),profiles:authorizedProfiles(scopes)});
+    }
+    const backupMatch=path.match(/^\/api\/(backup|backup-validate)\/([0-9a-f-]+)$/i);
+    if(backupMatch){
+      const org=user.orgs.find(o=>o.id===backupMatch[2]&&o.access.manager);if(!org)throw error(403,'Organization management access required');
+      if(req.method==='GET'&&backupMatch[1]==='backup'){
+        const db=await pool.connect();try{await db.query('BEGIN');const g=await lockGlobal(db);
+          const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1',[org.id]);
+          const snapshot=makeBackup(org,Number(w?.revision??0),g.revision,withGlobalLocations(w?.state,org.name,g.locations));
+          inspectBackup(snapshot,org);await db.query('COMMIT');return send(res,200,snapshot);
+        }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+      }
+      if(req.method==='POST'&&backupMatch[1]==='backup-validate'){
+        if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+        const x=await body(req);try{return send(res,200,inspectBackup(x,org))}catch(e){throw error(422,e.message)}
+      }
+      throw error(405,'Method not allowed');
+    }
+    const adminMatch=path.match(/^\/api\/admin\/([0-9a-f-]+)$/i);
+    if(adminMatch){
+      const org=user.orgs.find(o=>o.id===adminMatch[1]&&o.access.manager);if(!org)throw error(403,'Organization management access required');
+      if(req.method==='GET'){
+        const members=(await memberRoles(pool,org.id)).map(m=>({membership_id:m.membership_id,nexus_id:m.nexus_id,display_name:m.display_name,roles:m.roles,access:accessPolicy(m.roles),editable:mayDelegate({...org,personId:user.person.id},m)}));
+        const {rows:history}=await pool.query('SELECT h.created_at,p.display_name AS member,a.display_name AS actor,h.before_roles,h.after_roles FROM nexus_mvp.membership_role_history h JOIN nexus_import.nexus_organization_memberships m ON m.id=h.membership_id JOIN nexus_import.nexus_people p ON p.id=m.person_id JOIN nexus_import.nexus_people a ON a.id=h.actor_id WHERE h.organization_id=$1 ORDER BY h.id DESC LIMIT 100',[org.id]);
+        return send(res,200,{members,history});
+      }
+      if(req.method!=='POST')throw error(405,'Method not allowed');
+      if(!org.access.owner)throw error(403,'Only organization owners can delegate roles');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const x=await body(req);if(!x||typeof x.membershipId!=='string'||!uuid.test(x.membershipId)||x.confirmed!==true||!Array.isArray(x.expectedRoles))throw error(400,'Explicit role confirmation required');
+      let roles;try{roles=normalizeDelegation(x.roles)}catch(e){throw error(400,e.message)}
+      const db=await pool.connect();try{await db.query('BEGIN');await lockGlobal(db);
+        const {rows:[locked]}=await db.query('SELECT id FROM nexus_import.nexus_organization_memberships WHERE id=$1 AND organization_id=$2 FOR UPDATE',[x.membershipId,org.id]);
+        if(!locked)throw error(404,'Membership not found');
+        const [target]=await memberRoles(db,org.id,x.membershipId);
+        const access=await freshAccess(db,org.id,user.person.id,accessPolicy);
+        if(!mayDelegate({access,personId:user.person.id},target))throw error(403,'Protected or ineligible membership');
+        if(!same([...target.roles].sort(),[...x.expectedRoles].sort()))throw error(409,'Membership roles changed; refresh before editing');
+        if(!same([...target.roles].sort(),roles)){
+          await db.query('INSERT INTO nexus_mvp.membership_role_overrides(membership_id,roles,updated_by) VALUES($1,$2,$3) ON CONFLICT(membership_id) DO UPDATE SET roles=EXCLUDED.roles,updated_by=EXCLUDED.updated_by,updated_at=now()',[x.membershipId,roles,user.person.id]);
+          await db.query('INSERT INTO nexus_mvp.membership_role_history(membership_id,organization_id,actor_id,before_roles,after_roles) VALUES($1,$2,$3,$4,$5)',[x.membershipId,org.id,user.person.id,target.roles,roles]);
+        }
+        await db.query('COMMIT');return send(res,200,{roles});
+      }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
     }
     const auditMatch=path.match(/^\/api\/audit\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&auditMatch){
@@ -146,7 +191,7 @@ const server=http.createServer(async(req,res)=>{
       const db=await pool.connect();
       try{
         await db.query('BEGIN');
-        const g=await lockGlobal(db),otherBookings=await bookings(db,org.id),meta=await directoryMeta(db,g,org.id);
+        const g=await lockGlobal(db);org.access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(org.access.readOnly)throw error(403,'Scoring access was revoked');const otherBookings=await bookings(db,org.id),meta=await directoryMeta(db,g,org.id);
         const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
         if(!w)throw error(404,'Create a competition first');
         w.state=withGlobalLocations(w.state,org.name,g.locations);
@@ -188,7 +233,7 @@ const server=http.createServer(async(req,res)=>{
     const db=await pool.connect();
     try{
       await db.query('BEGIN');
-      let g=await lockGlobal(db);if(g.revision!==data.locationRevision)throw error(409,'Shared locations changed. Export unsaved work and reload; no changes were overwritten.');
+      let g=await lockGlobal(db);org.access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(org.access.readOnly)throw error(403,'Write access was revoked');if(g.revision!==data.locationRevision)throw error(409,'Shared locations changed. Export unsaved work and reload; no changes were overwritten.');
       const {rows:[prior]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
       const priorState=withGlobalLocations(prior?.state,org.name,g.locations);
       if(Number(prior?.revision??0)!==data.revision)throw error(409,'Workspace has changed. Export unsaved work and reload; no changes were overwritten.');

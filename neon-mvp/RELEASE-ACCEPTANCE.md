@@ -25,3 +25,6 @@ v0.27 external EDC/BullShooter identity work and v0.28 rating methodology explic
 
 ## v0.30–0.32 candidate
 Active tournament concessions and whole-entry withdrawals retain visit history and exclude incomplete matches from confirmed averages. Player detail logs use actual confirmed competition data. Calendar includes authorized fixtures and registrations; recurring templates generate empty, dated registration drafts with duplicate-date protection, not automatic events. Visual and live browser acceptance still pending.
+
+## v0.33–0.34 candidate
+Verified server workspace export uses SHA-256 and a consistent shared-directory lock. Validation performs isolated deserialization and full workspace replay, never a production overwrite. Full database disaster recovery is a separate acceptance gate. Administration lists active scoped memberships; owners alone may change delegated roles of non-owner/non-admin members, with expected-role concurrency checks, audit history and server-side role rechecks on writes. No production role changes were performed. Real authenticated browser and multi-account acceptance still required.
