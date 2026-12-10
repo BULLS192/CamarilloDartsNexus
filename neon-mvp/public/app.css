@@ -23,3 +23,21 @@ article.match input[type=checkbox]{width:auto;flex:none;min-height:18px;min-widt
 @media(max-width:420px){.layout{gap:10px}header{gap:6px}main{padding:8px}.panel{padding:10px}aside .list{grid-template-columns:repeat(2,minmax(0,1fr))}.keypad{gap:5px}.segments button{padding:8px 4px}.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.score{font-size:clamp(28px,9vw,44px)}}
 
 #interactive-sandbox .match>div{margin:8px 0}#interactive-sandbox .row label{min-width:80px}#interactive-sandbox table select{min-width:115px}#interactive-sandbox .bracket-scroll{max-height:450px}
+
+/* NEXUS UX refinement: consistent tokens, hierarchy and device-specific scoring. */
+:root{--danger:#ff9c9c;--radius:12px;--focus:var(--accent)}
+:root[data-theme=light]{--danger:#b42318}
+.error,button.danger{color:var(--danger)}
+button,input,select{min-height:44px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+main{max-width:1560px}.layout{grid-template-columns:245px minmax(0,1fr)}
+.nav-panel h3{margin:0}.nav-group{padding-top:16px}.nav-group>small{text-transform:uppercase;font-size:11px;letter-spacing:.08em;font-weight:750;margin-bottom:6px}
+.nav-group .list{gap:4px}.nav-group button{border-color:transparent;background:transparent;font-weight:550;padding:8px 10px;min-height:38px}.nav-group button.active{background:var(--accent);font-weight:750}
+.nav-mobile{display:none}.nav-panel{padding:14px}.ux-hero h2{font-size:clamp(25px,3vw,38px)}
+.ux-kpis .panel{margin-bottom:4px}.ux-agenda{border-top:1px solid var(--line);padding:14px 0;align-items:center}.ux-agenda b{overflow-wrap:anywhere}
+.ux-step{min-width:0;border:1px solid var(--line);border-radius:var(--radius);margin:12px 0;padding:16px}.ux-step legend{font-weight:750;padding:0 8px}.ux-step .panel{margin:6px 0}.ux-form-actions{position:sticky;bottom:0;padding:12px 0;background:var(--panel);z-index:2}
+.score-workspace{max-width:1050px;margin:auto}.score-shortcuts{margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.score-submit{display:block;width:100%;font-size:20px;min-height:58px}.score-submit small{display:inline;color:inherit;font-size:12px}.score-workspace .keypad button{min-height:56px}.score-focus header,.score-focus main> .panel{display:none}.score-focus main{max-width:1120px;padding:8px}.score-focus .score-workspace{margin:auto}
+.ux-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.ux-calendar>small{text-align:center}.ux-day{min-height:88px;border:1px solid var(--line);border-radius:6px;padding:5px;min-width:0}.ux-day button{display:block;width:100%;font-size:11px;padding:4px;margin-top:3px;min-height:32px;overflow-wrap:anywhere;text-align:left}
+.spectator-match.live{border:2px solid var(--accent)}.spectator-match.live>span{font-size:22px;font-weight:800}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.nav-mobile{display:block}.nav-panel nav:not(.nav-open){display:none}.nav-panel nav.nav-open{display:block}.nav-shell>.panel:nth-child(2){max-height:170px;overflow:auto}.nav-group .list{grid-template-columns:repeat(2,minmax(0,1fr))}.nav-panel{padding:10px}.ux-step{padding:10px}.ux-calendar{overflow:auto;grid-template-columns:repeat(7,minmax(78px,1fr))}.score-workspace .keypad button{min-height:50px}}
+@media(max-width:420px){.score-workspace .two>.panel{padding:8px}.score-workspace .two h3{font-size:14px}.score-shortcuts{gap:4px}.score-shortcuts button{padding:6px}.ux-form-actions{position:static}.score-workspace .keypad button{min-height:48px}}
