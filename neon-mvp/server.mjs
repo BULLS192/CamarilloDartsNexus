@@ -3,6 +3,7 @@ import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelega
 import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
+import {cleanPlayerName} from './player-directory.mjs';
 import {trainingCommand,trainingView,trainingRevision} from './training.mjs';
 import {ownPlayerView} from './player-portal.mjs';
 import {authorizedProfiles} from './profiles.mjs';
@@ -47,9 +48,8 @@ async function verifyPlayerRefs(db,org,prior,next){
  const old=new Map((prior?.drafts??[]).flatMap(d=>d.registrations.map(r=>[d.id+'|'+r.id,r])));
  const fresh=(next.drafts??[]).flatMap(d=>d.registrations.flatMap(r=>{const p=old.get(d.id+'|'+r.id);return r.members.flatMap((label,i)=>{const ref=r.memberRefs?.[i]??r.playerRef??null,prev=p?.memberRefs?.[i]??p?.playerRef??null;return ref&&(ref!==prev||p?.members[i]!==label)?[{playerRef:ref,label}]:[];});}));
  if(!fresh.length)return;
- const {rows}=await db.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND NOT p.is_test",[org.id]);
- const names=new Map(rows.map(p=>['nexus:'+p.nexus_id,p.display_name]));
- if(org.name==='Camarillo Darts'){const r=await db.query('SELECT player_id,display_name FROM nexus_legacy.player_directory');for(const p of r.rows)names.set('legacy:'+p.player_id,p.display_name);}
+ const {rows}=await db.query('SELECT ref,name FROM nexus_mvp.player_registry WHERE ref=ANY($1::text[])',[[...new Set(fresh.map(r=>r.playerRef))]]);
+ const names=new Map(rows.map(p=>[p.ref,p.name]));
  if(fresh.some(r=>!names.has(r.playerRef)||names.get(r.playerRef)!==r.label))throw error(422,'Player reference must match an authorized directory entry.');
 }
 const publicOrigin='https://nexus.omnidite.com';
@@ -73,7 +73,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.13'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.14'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -190,6 +190,23 @@ const server=http.createServer(async(req,res)=>{
       const prefix=q.replace(/[\\%_]/g,x=>'\\'+x)+'%';
       const {rows}=await pool.query("SELECT toc_id,player_name,ppd,mpr,rating,vendor_state,active,last_seen_at FROM nexus_legacy.toc_directory WHERE lower(player_name) LIKE $1 ORDER BY lower(player_name),toc_id LIMIT 51 OFFSET $2",[prefix,page*50]);
       return send(res,200,{rows:rows.slice(0,50),page,hasMore:rows.length>50});
+    }
+    const registryMatch=path.match(/^\/api\/player-directory\/([0-9a-f-]+)$/i);
+    if(registryMatch){
+      const org=user.orgs.find(o=>o.id===registryMatch[1]&&!o.access.readOnly);if(!org)throw error(403,'Director access required');
+      if(req.method==='GET'){
+        const q=(new URL(req.url,'http://localhost').searchParams.get('q')??'').trim().slice(0,120);
+        const {rows}=await pool.query("SELECT ref,player_id,name,source FROM nexus_mvp.player_registry WHERE position(lower($1) in lower(name||' '||player_id))>0 OR $1='' ORDER BY CASE WHEN source='NEXUS' THEN 0 ELSE 1 END,name,player_id LIMIT 51",[q]);
+        return send(res,200,{players:rows.slice(0,50),hasMore:rows.length>50});
+      }
+      if(req.method!=='POST')throw error(405,'Method not allowed');
+      if(!org.access.manager)throw error(403,'Organization manager access required to create player profiles');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const c=await body(req);if(typeof c?.name!=='string')throw error(400,'Player name required');let name;try{name=cleanPlayerName(c.name)}catch(e){throw error(422,e.message)}
+      const db=await pool.connect();try{await db.query('BEGIN');const access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(!access.manager)throw error(403,'Management access revoked');
+        const {rows:[player]}=await db.query('SELECT ref,player_id,name,source FROM nexus_mvp.create_directory_player($1)',[name]);
+        await db.query('COMMIT');return send(res,200,{player});
+      }catch(e){await db.query('ROLLBACK');if(e.code==='23505')throw error(409,'A player with this name already exists. Select the existing record or request identity review.');throw e;}finally{db.release()}
     }
     const catalogMatch=path.match(/^\/api\/catalog\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&catalogMatch){
