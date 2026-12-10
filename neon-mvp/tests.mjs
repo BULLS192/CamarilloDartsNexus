@@ -521,3 +521,6 @@ test('V1 release workflow: calendar to registered bracket to confirmed player re
  const viewer=projectWorkspace(w,'SCD',accessPolicy(['player']));assert.equal(viewer.drafts,undefined);assert.equal(viewer.events[0].paid,undefined);
  const snapshot=makeBackup(org,10,1,w),restored=JSON.parse(JSON.stringify(snapshot));assert.ok(inspectBackup(restored,org).valid);assert.equal(champion(restored.state.events[0]),champion(e));assert.equal(calendarRows(restored.state).length,2);
 });
+
+import {runExpandedSandbox} from './sandbox.mjs';
+test('expanded sandbox exercises 13 reproducible acceptance scenarios without production writes',()=>{const results=runExpandedSandbox();assert.equal(results.length,13);for(const r of results){console.log('SANDBOX '+r.name+' | '+(r.passed?'PASS':'FAIL')+' | matches='+r.scored+' visits='+r.visits+' | '+r.detail);assert.ok(r.passed,r.name+': '+r.detail);}assert.deepEqual(runExpandedSandbox(),results);console.log('SANDBOX TOTAL matches='+results.reduce((n,r)=>n+r.scored,0)+' visits='+results.reduce((n,r)=>n+r.visits,0));});
