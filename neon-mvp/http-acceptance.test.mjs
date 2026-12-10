@@ -4,12 +4,15 @@ const owner='33333333-3333-4333-8333-333333333333',viewer='44444444-4444-4444-84
 const copy=x=>structuredClone(x),reply=rows=>({rows,rowCount:rows.length});
 function fixture(){const s=blankWorkspace(org.name);const entries=Array.from({length:4},(_,i)=>({id:'P'+i,name:'Practice '+i,members:['Practice '+i]}));const e={id:'event',name:'Practice tournament',org:org.name,mode:'Tournament',format:'double',rules:{game:'01',start:301,in:'open',out:'double',cricket:'standard',best:1},entries,matches:buildBracket(entries.map(x=>x.id),'double'),fee:0,added:0,deduction:0,paid:[]};settle(e);s.events=[e];s.selected=e.id;return s;}
 function fakePool(){
- const store={state:fixture(),revision:1,operations:new Map(),audits:0,roles:new Map([[owner,['owner']],[viewer,['player']],[director,['tournament_director']]])};let tail=Promise.resolve();
+ const store={state:fixture(),revision:1,operations:new Map(),audits:0,training:null,roles:new Map([[owner,['owner']],[viewer,['player']],[director,['tournament_director']]])};let tail=Promise.resolve();
  const query=async(sql,a=[])=>{
  if(sql.startsWith('UPDATE nexus_mvp.identity_claims'))return reply(store.roles.has(a[0])?[{person_id:a[0]}]:[]);
  if(sql.startsWith('SELECT id,nexus_id,display_name FROM nexus_import.nexus_people'))return reply([{id:a[0],nexus_id:a[0],display_name:'Practice member'}]);
  if(sql.startsWith('SELECT o.id,o.name,'))return reply(store.roles.has(a[0])?[{...org,roles:store.roles.get(a[0])}]:[]);
  if(sql.startsWith('SELECT CASE WHEN bool_or'))return reply([{roles:store.roles.get(a[1])??[]}]);
+ if(sql.startsWith('SELECT pg_advisory_xact_lock'))return reply([]);
+ if(sql.startsWith('SELECT revision::text,simulation,last_operation'))return reply(store.training?[copy(store.training)]:[]);
+ if(sql.startsWith('INSERT INTO nexus_mvp.training_sessions')){store.training={revision:String(a[1]),simulation:JSON.parse(a[2]),last_operation:a[3],last_actor:a[4],last_request_hash:a[5]};return reply([]);}
  if(sql.startsWith('SELECT 1 FROM nexus_mvp.workspaces'))return reply([{'?column?':1}]);
  if(sql.startsWith('SELECT revision::text,locations FROM nexus_mvp.global_locations'))return reply([{revision:'1',locations:[]}]);
  if(sql.startsWith('SELECT e->>'))return reply([]);
@@ -29,8 +32,8 @@ async function setup(t){const {publicKey,privateKey}=await generateKeyPair('EdDS
  return {pool,call,token};}
 test('A1/A5 actual HTTP routes reject anonymous, bad issuer and cross-org access; enforce mode and manager scope',async t=>{
  const {call,token}=await setup(t),a=await token(owner),v=await token(viewer),d=await token(director);
- const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.12');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
- const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 12/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+ const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.13');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+ const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 13/);assert.equal(page.headers.get('x-frame-options'),'DENY');
  assert.equal((await call('/api/me')).status,401);assert.equal((await call('/api/me','GET','invalid')).status,401);assert.equal((await call('/api/me','GET',await token(owner,'https://wrong.invalid'))).status,401);
  assert.equal((await call('/api/me','GET',a)).body.orgs[0].access.owner,true);
  assert.equal((await call('/api/workspace/'+foreign,'GET',a)).status,403);
@@ -63,3 +66,5 @@ test('A2/A6 public privacy and verified backup HTTP paths',async t=>{
 });
 
 test('scorer HTTP scope denies director operations and allows only assigned match visits',async t=>{const {call,token,pool}=await setup(t);pool.store.roles.set(viewer,['scorer']);const a=await token(owner),v=await token(viewer),e=pool.store.state.events[0],m=e.matches.find(x=>ready(e,x)),url='/api/score/'+org.id,cmd=(action,expectedVersion,input)=>({operationId:randomUUID(),eventId:e.id,matchId:m.id,action,expectedVersion,input});assert.equal((await call(url,'POST',v,cmd('start',0))).status,403);assert.equal((await call(url,'POST',a,cmd('start',0))).status,200);assert.equal((await call(url,'POST',v,cmd('release',1))).status,403);const r=await call(url,'POST',v,cmd('visit',1,{total:60,used:3}));assert.equal(r.status,200);assert.equal(r.body.state.events[0].paid,undefined);assert.equal((await call('/api/workspace/'+org.id,'PUT',v,{})).status,403);assert.equal((await call('/api/backup/'+org.id,'GET',v)).status,403);pool.store.roles.set(viewer,['player']);assert.equal((await call(url,'POST',v,cmd('visit',2,{total:60,used:3}))).status,403);});
+
+test('persistent shared practice HTTP: two clients, exact retry, stale conflict, resume and no live workspace changes',async t=>{const {call,token,pool}=await setup(t),a=await token(owner),v=await token(viewer),url='/api/training/'+org.id,before=copy(pool.store.state);assert.equal((await call(url,'GET',v)).status,403);assert.equal((await call('/api/training/'+foreign,'GET',a)).status,403);const create={operationId:randomUUID(),expectedRevision:0,action:'create',config:{count:8,game:'301',boards:4,best:1}};const r=await call(url,'POST',a,create);assert.equal(r.status,200);assert.equal(r.body.revision,1);assert.equal((await call(url,'POST',a,create)).body.duplicate,true);const commands=[1,1].map(ticks=>({operationId:randomUUID(),expectedRevision:1,action:'advance',ticks})),results=await Promise.all(commands.map(c=>call(url,'POST',a,c)));assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);const next=await call(url,'GET',a);assert.equal(next.body.revision,2);assert.ok(next.body.session.boards.length);const b=next.body.session.boards[0];const visit={operationId:randomUUID(),expectedRevision:2,action:'visit',matchId:b.id,matchVersion:b.version,input:{total:60,used:3}};const scored=await call(url,'POST',a,visit);assert.equal(scored.status,200);assert.equal(scored.body.revision,3);assert.equal((await call(url,'POST',a,visit)).body.duplicate,true);assert.deepEqual(pool.store.state,before);assert.equal(pool.store.operations.size,0);assert.equal(pool.store.audits,0);});

@@ -3,6 +3,7 @@ import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelega
 import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
+import {trainingCommand,trainingView,trainingRevision} from './training.mjs';
 import {ownPlayerView} from './player-portal.mjs';
 import {authorizedProfiles} from './profiles.mjs';
 import {proxyAuth} from './auth-proxy.mjs';
@@ -72,7 +73,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.12'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.13'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -91,6 +92,24 @@ const server=http.createServer(async(req,res)=>{
     }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const trainingMatch=path.match(/^\/api\/training\/([0-9a-f-]+)$/i);
+    if(trainingMatch){
+      const org=user.orgs.find(o=>o.id===trainingMatch[1]&&o.access.manager);if(!org)throw error(403,'Organization manager access required');
+      const select='SELECT revision::text,simulation,last_operation,last_actor,last_request_hash FROM nexus_mvp.training_sessions WHERE organization_id=$1';
+      if(req.method==='GET'){const {rows:[r]}=await pool.query(select,[org.id]);return send(res,200,{revision:Number(r?.revision??0),session:trainingView(r?.simulation)});}
+      if(req.method!=='POST')throw error(405,'Method not allowed');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const c=await body(req);if(!c||!uuid.test(c.operationId??''))throw error(400,'Training operation ID required');
+      const hash=createHash('sha256').update(JSON.stringify(c)).digest('hex'),db=await pool.connect();
+      try{await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('nexus-training:'||$1::text,0))",[org.id]);
+       const access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(!access.manager)throw error(403,'Training management access revoked');
+       const {rows:[r]}=await db.query(select+' FOR UPDATE',[org.id]);const result=trainingRevision(r,c,user.person.id,hash);
+       if(result.duplicate){await db.query('COMMIT');return send(res,200,{revision:result.revision,session:trainingView(r.simulation),duplicate:true});}
+       let s;try{s=trainingCommand(r?.simulation,c)}catch(e){throw error(422,e.message)}
+       await db.query('INSERT INTO nexus_mvp.training_sessions(organization_id,revision,simulation,last_operation,last_actor,last_request_hash) VALUES($1,$2,$3::jsonb,$4,$5,$6) ON CONFLICT(organization_id) DO UPDATE SET revision=EXCLUDED.revision,simulation=EXCLUDED.simulation,last_operation=EXCLUDED.last_operation,last_actor=EXCLUDED.last_actor,last_request_hash=EXCLUDED.last_request_hash,updated_at=now()',[org.id,result.revision,JSON.stringify(s),c.operationId,user.person.id,hash]);
+       await db.query('COMMIT');return send(res,200,{revision:result.revision,session:trainingView(s)});
+      }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+    }
     const ownMatch=path.match(/^\/api\/my-player\/([0-9a-f-]+)$/i);
     if(req.method==='GET'&&ownMatch){
       const org=user.orgs.find(o=>o.id===ownMatch[1]);if(!org)throw error(403,'Organization access required');
@@ -202,12 +221,13 @@ const server=http.createServer(async(req,res)=>{
         const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
         if(!w)throw error(404,'Create a competition first');
         w.state=withGlobalLocations(w.state,org.name,g.locations);
-        const event=w.state.events.find(e=>e.id===cmd.eventId),scoringMatch=event?.matches.find(m=>m.id===cmd.matchId);if(!canScore(org.access,event,scoringMatch,cmd.action))throw error(403,'Only directors may manage competitions; scorers may score assigned, started matches.');
+        const event=w.state.events.find(e=>e.id===cmd.eventId),scoringMatch=event?.matches.find(m=>m.id===cmd.matchId);if(!event||(!canManageMode(org.access,event.mode)&&!(org.access.scorer&&['visit','undo','confirm'].includes(cmd.action))))throw error(403,'Competition outside your scoring role');
         const {rows:[existing]}=await db.query('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations WHERE organization_id=$1 AND operation_id=$2',[org.id,cmd.operationId]);
         if(existing){
           if(existing.actor_id!==user.person.id||existing.request_hash!==requestHash)throw error(409,'Operation ID already used');
           await db.query('COMMIT');return send(res,200,{revision:Number(w.revision),state:projectWorkspace(w.state,org.name,org.access),...meta,...existing.result,duplicate:true});
         }
+        if(!canScore(org.access,event,scoringMatch,cmd.action))throw error(403,'Only directors may manage competitions; scorers may score assigned, started matches.');
         let result;try{result=applyMatchCommand(w.state,cmd,otherBookings)}catch(e){throw error(409,e.message)}
         if(!validateWorkspace(w.state,org.name))throw error(422,'Match command failed integrity checks');
         const state=JSON.stringify({...w.state,locations:[]});
