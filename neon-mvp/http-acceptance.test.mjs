@@ -29,8 +29,8 @@ async function setup(t){const {publicKey,privateKey}=await generateKeyPair('EdDS
  return {pool,call,token};}
 test('A1/A5 actual HTTP routes reject anonymous, bad issuer and cross-org access; enforce mode and manager scope',async t=>{
  const {call,token}=await setup(t),a=await token(owner),v=await token(viewer),d=await token(director);
- const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.8');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
- const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 8/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+ const health=await call('/health');assert.equal(health.status,200);assert.equal(health.body.version,'1.0.0-rc.12');assert.equal(health.headers.get('x-content-type-options'),'nosniff');
+ const page=await call('/');assert.equal(page.status,200);assert.match(page.body,/Release Candidate 12/);assert.equal(page.headers.get('x-frame-options'),'DENY');
  assert.equal((await call('/api/me')).status,401);assert.equal((await call('/api/me','GET','invalid')).status,401);assert.equal((await call('/api/me','GET',await token(owner,'https://wrong.invalid'))).status,401);
  assert.equal((await call('/api/me','GET',a)).body.orgs[0].access.owner,true);
  assert.equal((await call('/api/workspace/'+foreign,'GET',a)).status,403);
@@ -61,3 +61,5 @@ test('A2/A6 public privacy and verified backup HTTP paths',async t=>{
  const corrupted=copy(b.body);corrupted.state.events[0].name='Altered';assert.equal((await call('/api/backup-validate/'+org.id,'POST',a,corrupted)).status,422);
  assert.equal((await call('/api/backup-validate/'+org.id,'POST',v,b.body)).status,403);assert.equal(pool.store.revision,1);assert.equal(pool.store.operations.size,0);
 });
+
+test('scorer HTTP scope denies director operations and allows only assigned match visits',async t=>{const {call,token,pool}=await setup(t);pool.store.roles.set(viewer,['scorer']);const a=await token(owner),v=await token(viewer),e=pool.store.state.events[0],m=e.matches.find(x=>ready(e,x)),url='/api/score/'+org.id,cmd=(action,expectedVersion,input)=>({operationId:randomUUID(),eventId:e.id,matchId:m.id,action,expectedVersion,input});assert.equal((await call(url,'POST',v,cmd('start',0))).status,403);assert.equal((await call(url,'POST',a,cmd('start',0))).status,200);assert.equal((await call(url,'POST',v,cmd('release',1))).status,403);const r=await call(url,'POST',v,cmd('visit',1,{total:60,used:3}));assert.equal(r.status,200);assert.equal(r.body.state.events[0].paid,undefined);assert.equal((await call('/api/workspace/'+org.id,'PUT',v,{})).status,403);assert.equal((await call('/api/backup/'+org.id,'GET',v)).status,403);pool.store.roles.set(viewer,['player']);assert.equal((await call(url,'POST',v,cmd('visit',2,{total:60,used:3}))).status,403);});

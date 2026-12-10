@@ -33,7 +33,7 @@ export function makeEntries(rows,draw,seed,makeId,randomize=shuffle){
   if(rows.length%size)fail('Checked-in player count must be divisible by '+size+'.');
   const order=randomize(rows);
   for(let i=0;i<order.length;i+=size){const group=order.slice(i,i+size),members=group.flatMap(r=>r.members),refs=group.map(r=>r.playerRef??null);entries.push({id:makeId(),name:members.join(' / '),members,...(refs.some(Boolean)?{memberRefs:refs}:{})});}
- }else entries=rows.map(r=>({id:makeId(),name:r.label,members:[...r.members],...(r.playerRef?{memberRefs:[r.playerRef]}:{})}));
+ }else entries=rows.map(r=>({id:makeId(),name:r.label,members:[...r.members],...(r.memberRefs?{memberRefs:[...r.memberRefs]}:r.playerRef?{memberRefs:[r.playerRef]}:{})}));
  if(entries.length<2||entries.length>128)fail('Use 2–128 entries.');
  return seed==='random'?randomize(entries):entries;
 }
@@ -67,6 +67,7 @@ export function validateDirector(state){
    if(!r||!id(r.id)||ids.has(r.id)||!str(r.label,512)||!r.label.trim()||labels.has(norm(r.label))||typeof r.checked!=='boolean'||typeof r.paid!=='boolean'||!Array.isArray(r.members)||r.members.length<(d.mode==='League'?5:1)||r.members.length>128)return false;
    ids.add(r.id);labels.add(norm(r.label));
    if(r.playerRef!==undefined){if(d.draw==='fixed'||!validPlayerRef(r.playerRef)||refs.has(r.playerRef))return false;refs.add(r.playerRef);}
+   if(r.memberRefs!==undefined){if(d.draw!=='fixed'||!Array.isArray(r.memberRefs)||r.memberRefs.length!==r.members.length)return false;for(const ref of r.memberRefs){if(ref===null)continue;if(!validPlayerRef(ref)||!ref.startsWith('nexus:')||refs.has(ref))return false;refs.add(ref);}}
    if(d.draw!=='fixed'&&(r.members.length!==1||r.members[0]!==r.label))return false;
    for(const p of r.members){if(!str(p,200)||!p.trim()||names.has(norm(p)))return false;names.add(norm(p))}
   }
@@ -87,7 +88,7 @@ export function validateLaunch(d,e){
   const a=d.leagueSheet,b=e.leagueSheet;if(Boolean(a)!==Boolean(b)||a&&(a.playAll!==b.playAll||a.winPoints!==b.winPoints||a.roundIntervalDays!==b.roundIntervalDays||a.handicapMode!==b.handicapMode||a.lineupSizes.length!==b.lineupSizes.length||a.lineupSizes.some((n,i)=>n!==b.lineupSizes[i])))return false;
   const rows=selectRegistrations(d),expected=rows.flatMap(r=>r.members).map(norm).sort(),actual=e.entries.flatMap(r=>r.members).map(norm).sort();
   if(expected.length!==actual.length||expected.some((p,i)=>p!==actual[i]))return false;
-  const refs=new Map(rows.flatMap(r=>r.members.map(n=>[norm(n),r.playerRef??null])));
+  const refs=new Map(rows.flatMap(r=>r.members.map((n,i)=>[norm(n),r.memberRefs?.[i]??r.playerRef??null])));
   for(const x of e.entries){if(x.memberRefs!==undefined&&(!Array.isArray(x.memberRefs)||x.memberRefs.length!==x.members.length))return false;if(x.members.some((n,i)=>(x.memberRefs?.[i]??null)!==refs.get(norm(n))))return false;}
   if(d.draw==='fixed'||d.draw==='singles'){
    if(e.entries.length!==rows.length||e.entries.some(x=>!rows.some(r=>r.label===x.name&&r.members.length===x.members.length&&r.members.every((p,i)=>p===x.members[i]))))return false;

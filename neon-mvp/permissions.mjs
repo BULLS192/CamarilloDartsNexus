@@ -1,8 +1,8 @@
-export const delegatedRoles=['tournament_director','league_director','captain','player','member'];
+export const delegatedRoles=['tournament_director','league_director','captain','player','member','scorer'];
 export function normalizeDelegation(roles){if(!Array.isArray(roles)||roles.length<1||roles.length>4||new Set(roles).size!==roles.length||roles.some(r=>!delegatedRoles.includes(r)))throw Error('Select 1–4 distinct delegated roles.');return [...roles].sort();}
 export function mayDelegate(actor,target){return Boolean(actor?.access?.owner&&target&&target.status==='active'&&target.person_id!==actor.personId&&!target.base_roles.some(r=>r==='owner'||r==='admin'));}
 export const effectiveRoleExpression="CASE WHEN bool_or(r.role_code IN ('owner','admin')) OR ov.roles IS NULL THEN array_agg(DISTINCT r.role_code ORDER BY r.role_code) ELSE ov.roles END";
-export const roleFilter="r.role_code IN ('owner','admin','tournament_director','league_director','captain','player','member')";
+export const roleFilter="r.role_code IN ('owner','admin','tournament_director','league_director','captain','player','member','scorer')";
 export const roleJoins="JOIN nexus_import.nexus_membership_roles r ON r.membership_id=m.id LEFT JOIN nexus_mvp.membership_role_overrides ov ON ov.membership_id=m.id";
 export async function memberRoles(db,orgId,membershipId=null){
  const {rows}=await db.query("SELECT m.id AS membership_id,m.person_id,p.nexus_id,p.display_name,m.status,array_agg(DISTINCT r.role_code ORDER BY r.role_code) AS base_roles,"+effectiveRoleExpression+" AS roles FROM nexus_import.nexus_organization_memberships m JOIN nexus_import.nexus_people p ON p.id=m.person_id "+roleJoins+" WHERE m.organization_id=$1 AND ($2::uuid IS NULL OR m.id=$2) AND m.status='active' AND p.status='active' AND NOT p.is_test AND "+roleFilter+" GROUP BY m.id,m.person_id,p.nexus_id,p.display_name,m.status,ov.roles ORDER BY p.display_name,m.id",[orgId,membershipId]);return rows;

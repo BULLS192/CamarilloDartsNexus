@@ -12,7 +12,7 @@ import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as same} from 'node:util';
-import {accessPolicy,canManageMode,projectWorkspace,mergeWorkspace,viewerEvent} from './access.mjs';
+import {accessPolicy,canManageMode,canScore,projectWorkspace,mergeWorkspace,viewerEvent} from './access.mjs';
 import {applyMatchCommand,validateSnapshotMatchChanges} from './match-commands.mjs';
 import pg from 'pg';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
@@ -44,7 +44,7 @@ async function identity(req){
 }
 async function verifyPlayerRefs(db,org,prior,next){
  const old=new Map((prior?.drafts??[]).flatMap(d=>d.registrations.map(r=>[d.id+'|'+r.id,r])));
- const fresh=(next.drafts??[]).flatMap(d=>d.registrations.filter(r=>r.playerRef&&(!old.has(d.id+'|'+r.id)||old.get(d.id+'|'+r.id).playerRef!==r.playerRef||old.get(d.id+'|'+r.id).label!==r.label)));
+ const fresh=(next.drafts??[]).flatMap(d=>d.registrations.flatMap(r=>{const p=old.get(d.id+'|'+r.id);return r.members.flatMap((label,i)=>{const ref=r.memberRefs?.[i]??r.playerRef??null,prev=p?.memberRefs?.[i]??p?.playerRef??null;return ref&&(ref!==prev||p?.members[i]!==label)?[{playerRef:ref,label}]:[];});}));
  if(!fresh.length)return;
  const {rows}=await db.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND NOT p.is_test",[org.id]);
  const names=new Map(rows.map(p=>['nexus:'+p.nexus_id,p.display_name]));
@@ -72,7 +72,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.8'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.12'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -189,7 +189,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const scoreMatch=path.match(/^\/api\/score\/([0-9a-f-]+)$/i);
     if(req.method==='POST'&&scoreMatch){
-      const org=user.orgs.find(o=>o.id===scoreMatch[1]&&!o.access.readOnly);
+      const org=user.orgs.find(o=>o.id===scoreMatch[1]&&(!o.access.readOnly||o.access.scorer));
       if(!org)throw error(403,'No access to this organization');
       if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
       const cmd=await body(req);
@@ -198,11 +198,11 @@ const server=http.createServer(async(req,res)=>{
       const db=await pool.connect();
       try{
         await db.query('BEGIN');
-        const g=await lockGlobal(db);org.access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(org.access.readOnly)throw error(403,'Scoring access was revoked');const otherBookings=await bookings(db,org.id),meta=await directoryMeta(db,g,org.id);
+        const g=await lockGlobal(db);org.access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(org.access.readOnly&&!org.access.scorer)throw error(403,'Scoring access was revoked');const otherBookings=await bookings(db,org.id),meta=await directoryMeta(db,g,org.id);
         const {rows:[w]}=await db.query('SELECT revision::text,state FROM nexus_mvp.workspaces WHERE organization_id=$1 FOR UPDATE',[org.id]);
         if(!w)throw error(404,'Create a competition first');
         w.state=withGlobalLocations(w.state,org.name,g.locations);
-        const event=w.state.events.find(e=>e.id===cmd.eventId);if(!event||!canManageMode(org.access,event.mode))throw error(403,'Competition outside your assigned director role');
+        const event=w.state.events.find(e=>e.id===cmd.eventId),scoringMatch=event?.matches.find(m=>m.id===cmd.matchId);if(!canScore(org.access,event,scoringMatch,cmd.action))throw error(403,'Only directors may manage competitions; scorers may score assigned, started matches.');
         const {rows:[existing]}=await db.query('SELECT actor_id,request_hash,result FROM nexus_mvp.match_operations WHERE organization_id=$1 AND operation_id=$2',[org.id,cmd.operationId]);
         if(existing){
           if(existing.actor_id!==user.person.id||existing.request_hash!==requestHash)throw error(409,'Operation ID already used');
