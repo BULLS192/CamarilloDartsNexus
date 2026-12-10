@@ -4,6 +4,7 @@ import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
 import {withGlobalLocations,validateGlobalChange} from './global-locations.mjs';
 import {lockGlobal,bookings,changeGlobal,directoryMeta} from './global-store.mjs';
 import {cleanPlayerName} from './player-directory.mjs';
+import {validPlayerRef} from './director.mjs';
 import {trainingCommand,trainingView,trainingRevision} from './training.mjs';
 import {ownPlayerView} from './player-portal.mjs';
 import {authorizedProfiles} from './profiles.mjs';
@@ -73,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.14'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.15'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -195,9 +196,16 @@ const server=http.createServer(async(req,res)=>{
     if(registryMatch){
       const org=user.orgs.find(o=>o.id===registryMatch[1]&&!o.access.readOnly);if(!org)throw error(403,'Director access required');
       if(req.method==='GET'){
-        const q=(new URL(req.url,'http://localhost').searchParams.get('q')??'').trim().slice(0,120);
-        const {rows}=await pool.query("SELECT ref,player_id,name,source FROM nexus_mvp.player_registry WHERE position(lower($1) in lower(name||' '||player_id))>0 OR $1='' ORDER BY CASE WHEN source='NEXUS' THEN 0 ELSE 1 END,name,player_id LIMIT 51",[q]);
-        return send(res,200,{players:rows.slice(0,50),hasMore:rows.length>50});
+        const params=new URL(req.url,'http://localhost').searchParams,refs=params.getAll('ref');
+        if(refs.length){
+          if(refs.length>40||refs.some(r=>!validPlayerRef(r)))throw error(400,'Use at most 40 valid player references');
+          const {rows}=await pool.query('SELECT ref,player_id,name,source FROM nexus_mvp.player_registry WHERE ref=ANY($1::text[]) ORDER BY ref',[refs]);
+          return send(res,200,{players:rows,hasMore:false});
+        }
+        const q=(params.get('q')??'').trim().slice(0,120),source=params.get('source')??'all',page=Number(params.get('page')??0);
+        if(!['all','NEXUS','Camarillo archive'].includes(source)||!Number.isSafeInteger(page)||page<0||page>1000)throw error(400,'Invalid directory filter or page');
+        const {rows}=await pool.query("SELECT ref,player_id,name,source FROM nexus_mvp.player_registry WHERE (position(lower($1) in lower(name||' '||player_id))>0 OR $1='') AND ($2='all' OR source=$2) ORDER BY CASE WHEN source='NEXUS' THEN 0 ELSE 1 END,name,player_id LIMIT 51 OFFSET $3",[q,source,page*50]);
+        return send(res,200,{players:rows.slice(0,50),hasMore:rows.length>50,page});
       }
       if(req.method!=='POST')throw error(405,'Method not allowed');
       if(!org.access.manager)throw error(403,'Organization manager access required to create player profiles');
