@@ -22,3 +22,6 @@ Full-entry withdrawal is available in ready, unstarted matches and removes the e
 
 ## Revised scope — 9 Dec 2026
 v0.27 external EDC/BullShooter identity work and v0.28 rating methodology explicitly deferred by Kevin; exclude both from V1.0 gates. Preserve existing source statistics. v0.29 adds an optional read-only visual bracket layout, selectable match nodes, cross-stage references and retained original match-card controls. Automated layout checks cover 2–128 entries; browser usability remains unverified. Continue v0.30 director controls, v0.31 internal performance analytics, v0.32 calendar, v0.33 recovery, v0.34 permissions, then operational acceptance.
+
+## v0.30–0.32 candidate
+Active tournament concessions and whole-entry withdrawals retain visit history and exclude incomplete matches from confirmed averages. Player detail logs use actual confirmed competition data. Calendar includes authorized fixtures and registrations; recurring templates generate empty, dated registration drafts with duplicate-date protection, not automatic events. Visual and live browser acceptance still pending.

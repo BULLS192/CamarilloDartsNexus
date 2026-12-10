@@ -4,7 +4,7 @@ import {playerStatistics} from './league.mjs';
 export function competitionProfiles(state){
  const rows=new Map();
  for(const e of state.events)for(const m of e.matches){
-  if(!m.result||m.result.bye||m.result.skip||m.result.walkover||!m.game)continue;
+  if(!m.result||m.result.bye||m.result.skip||m.result.walkover||m.result.concession||!m.game)continue;
   const ids=entrants(e,m);
   for(const p of playerStatistics(e,m)){
    const x=entry(e,ids[p.side]),i=x.members.indexOf(p.player),ref=x.memberRefs?.[i]??null;

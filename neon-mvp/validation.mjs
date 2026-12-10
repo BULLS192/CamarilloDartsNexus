@@ -4,7 +4,7 @@ import {validateLeagueSheet,validateLineup,validateHandicaps,validateFixtureOver
 import {validateSeries,validateSeriesTransition} from './series.mjs';
 import {validateDirector,validPlayerRef} from './director.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
-import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules,recordWalkover,effectiveRules} from './engine.mjs';
+import {buildBracket,fixtures,settle,ready,entrants,entry,validateRules,newGame,addVisit,finalize,champion,payouts,matchRules,recordWalkover,effectiveRules,concedeActiveMatch} from './engine.mjs';
 import {validateLocations,boardPool,boardKey,validLocationForEvent,getLocation} from './locations.mjs';
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&x.length>0&&x.length<=150;
@@ -48,7 +48,8 @@ function verifyEvent(e,org,state,usedBoards,usedPeople){
     ensure(finalize(expected,n)===false);
    }
    n.game=replay(m.game,effectiveRules(e,n,past.length));
-   if(m.result!==null)ensure(finalize(expected,n)===true);
+   if(m.result?.concession)concedeActiveMatch(expected,n,m.result.loser,m.result.concession);
+   else if(m.result!==null)ensure(finalize(expected,n)===true);
   }
   if(m.result?.walkover) {ensure(!m.game&&!past.length&&m.board===undefined);recordWalkover(expected,n,m.result.winner,m.result.walkover);}
   if(!m.game)ensure(m.lineup===undefined&&m.handicaps===undefined);

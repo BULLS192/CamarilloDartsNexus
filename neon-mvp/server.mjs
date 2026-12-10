@@ -69,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.29.0'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'0.32.0'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -141,7 +141,7 @@ const server=http.createServer(async(req,res)=>{
       if(!org)throw error(403,'No access to this organization');
       if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
       const cmd=await body(req);
-      if(!cmd||!uuid.test(cmd.operationId)||typeof cmd.eventId!=='string'||cmd.eventId.length>150||typeof cmd.matchId!=='string'||cmd.matchId.length>150||!['start','assign','release','visit','undo','confirm','walkover','withdraw_entry'].includes(cmd.action))throw error(400,'Invalid score command');
+      if(!cmd||!uuid.test(cmd.operationId)||typeof cmd.eventId!=='string'||cmd.eventId.length>150||typeof cmd.matchId!=='string'||cmd.matchId.length>150||!['start','assign','release','visit','undo','confirm','walkover','withdraw_entry','concede_active'].includes(cmd.action))throw error(400,'Invalid score command');
       const requestHash=createHash('sha256').update(JSON.stringify(cmd)).digest('hex');
       const db=await pool.connect();
       try{
