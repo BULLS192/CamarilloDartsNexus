@@ -547,3 +547,6 @@ test('UX calendar and dashboard derive existing data without changing workspace'
 
 import {ownPlayerView} from './player-portal.mjs';
 test('personal player view uses exact linked identity only and excludes other player payment and registration data',()=>{const e=mk(4,'single'),w=workspace(e);e.entries[0].memberRefs=['nexus:NX-0000001'];e.entries[1].memberRefs=['nexus:NX-0000002'];finishAll(e);w.drafts=[{name:'Mine',date:'2027-01-01',venue:'Training',launchedEventId:null,registrations:[{playerRef:'nexus:NX-0000001',checked:true,paid:true},{playerRef:'nexus:NX-0000002',checked:false,paid:false}]}];const p=ownPlayerView(w,'NX-0000001');assert.equal(p.events.length,1);assert.ok(p.matches.length);assert.equal(p.registrations.length,1);assert.equal(p.registrations[0].paid,undefined);assert.equal(ownPlayerView(w,'NX-0000099').events.length,0);assert.equal(ownPlayerView(w,'NX-0000099').registrations.length,0);});
+
+import {calendarPeriod} from './ux.mjs';
+test('week and day calendar boundaries preserve venue-local ISO dates',()=>{const rows=[{date:'2027-01-01',name:'Event'}];assert.equal(calendarPeriod(rows,'2027-01-01','week')[0].date,'2026-12-27');assert.equal(calendarPeriod(rows,'2027-01-01','week').flatMap(d=>d.rows).length,1);assert.equal(calendarPeriod(rows,'2027-01-01','day')[0].rows.length,1);});
