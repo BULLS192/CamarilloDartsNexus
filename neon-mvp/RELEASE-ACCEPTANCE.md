@@ -76,3 +76,5 @@ Shared view nexus_mvp.player_registry exposes only active non-test NEXUS ID/name
 
 ## RC15 repeat competition registration
 Search by source with bounded server paging, exact authorized ID lookup for reusing past checked-in directory-linked entrants, explicit confirmation and bulk add current page. Compatible previous competitions in the current authorized workspace only; fixed teams copied atomically only if fully linked and available. No guest guessing, payment or check-in carryover, or automatic additions. Current registry names used for new registration only, history retained. Template draw controls synchronized; explicit finalist references not overwritten by name inference. No schema changes.
+
+Initial RC15 build caught single-character historical team names and a test navigation setup missing return to dashboard. Updated team validation to preserve legitimate existing names (1–512 chars, no control characters) and corrected browser test navigation. Failed build was not promoted.
