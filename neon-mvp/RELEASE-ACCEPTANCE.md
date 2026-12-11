@@ -99,3 +99,6 @@ Authenticated active members can submit venue additions/corrections, see own sta
 
 ## RC22 verification hardening
 Structured proposed board quantities separate from actual board inventory, manual coordinates in manager location editor, stricter public field projection, verified scope cannot be silently retained after corresponding data changes. Actual HTTP route test exercises anonymous/cross-org/role denial, member submission, private queue, approval, revision conflict, no bookable boards, audited verification and no competition writes. All 38 existing venue coordinates sourced (34 Census address matches and 4 public directory coordinates). No qualifiers configured.
+
+## RC23 street map readiness
+Chrome fetched live OpenFreeMap style, sprites, vector tiles and fonts but the hidden canvas did not meet visible readiness timeout. Render canvas visibly with an unobtrusive loading overlay, use style/render/load events, allow 30 seconds and retain local fallback. Do not treat a failed tile request as fatal before timeout. Actual provider acceptance still requires a visible screenshot.
