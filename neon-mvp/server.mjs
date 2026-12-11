@@ -74,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.16'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.17'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -222,7 +222,7 @@ const server=http.createServer(async(req,res)=>{
       if(!org)throw error(403,'No access to this organization');
       const [players,venues,competitions,templates]=await Promise.all([
         pool.query("SELECT DISTINCT p.nexus_id,p.display_name FROM nexus_import.nexus_people p JOIN nexus_import.nexus_organization_memberships m ON m.person_id=p.id WHERE m.organization_id=$1 AND m.status='active' AND p.status='active' AND p.is_test=false ORDER BY p.display_name,p.nexus_id",[org.id]),
-        pool.query("SELECT v.id,v.name,v.city,v.state,v.address_line1,v.address_line2,v.postal_code,v.country_code,v.website_url,v.status,v.latitude,v.longitude,v.metadata->'venue_research' AS research,COALESCE((SELECT jsonb_agg(p.platform_key ORDER BY p.platform_key) FROM nexus_import.nexus_venue_platforms p WHERE p.venue_id=v.id),'[]'::jsonb) AS platforms FROM nexus_import.nexus_venues v WHERE v.status='active' ORDER BY v.name"),
+        pool.query("SELECT id,name,city,state,address_line1,address_line2,postal_code,country_code,website_url,status,latitude,longitude,research,platforms FROM nexus_mvp.venue_directory ORDER BY name,id"),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type,status FROM nexus_import.nexus_competitions WHERE organization_id=$1 ORDER BY name",[org.id]),
         pool.query("SELECT id,name,competition_type,competition_mode,dart_type FROM nexus_import.nexus_competition_templates WHERE organization_id=$1 AND active=true ORDER BY name",[org.id])
       ]);
