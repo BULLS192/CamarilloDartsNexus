@@ -6,6 +6,7 @@ export function validateLocations(locations){
  for(const l of locations){
   if(!l||!str(l.id,150)||!l.id||ids.has(l.id)||!str(l.name,150)||!l.name.trim()||typeof l.active!=='boolean'||!Array.isArray(l.boards)||l.boards.length>128)return false;
   ids.add(l.id);
+  if(l.communityInventory!==undefined){const r=l.communityInventory;if(!r||!['steel','soft'].every(k=>r[k]===null||Number.isInteger(r[k])&&r[k]>=0&&r[k]<=128)||(r.steel??0)+(r.soft??0)>128)return false;}
   if(l.latitude!==undefined||l.longitude!==undefined){if(typeof l.latitude!=='number'||typeof l.longitude!=='number'||!Number.isFinite(l.latitude)||!Number.isFinite(l.longitude)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180)return false;}
   if(l.verification!==undefined&&(!l.verification||Object.keys(l.verification).some(k=>!['address','equipment'].includes(k)||typeof l.verification[k]!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(l.verification[k]))))return false;
   if(l.reportedModels!==undefined&&(!Array.isArray(l.reportedModels)||l.reportedModels.length>20||l.reportedModels.some(m=>!str(m,150))))return false;
