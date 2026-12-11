@@ -6,6 +6,8 @@ export function validateLocations(locations){
  for(const l of locations){
   if(!l||!str(l.id,150)||!l.id||ids.has(l.id)||!str(l.name,150)||!l.name.trim()||typeof l.active!=='boolean'||!Array.isArray(l.boards)||l.boards.length>128)return false;
   ids.add(l.id);
+  if(l.inventoryKnown!==undefined&&typeof l.inventoryKnown!=='boolean')return false;
+  if(l.reportedPlatforms!==undefined&&(!Array.isArray(l.reportedPlatforms)||l.reportedPlatforms.length>10||l.reportedPlatforms.some(p=>!str(p,100)||!p.trim())))return false;
   for(const k of ['address1','address2','city','state','postal','country','contactName','phone','email','website','notes'])if(!str(l[k],k==='notes'?2000:300))return false;
   if(l.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l.email))return false;
   if(l.website&&!/^https?:\/\/[^\s]+$/i.test(l.website))return false;
