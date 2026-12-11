@@ -1,20 +1,21 @@
 {
   "name": "nexus-neon-mvp",
-  "version": "1.0.0-rc.15",
+  "version": "1.0.0-rc.16",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs",
+    "build": "node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",
     "pg": "8.23.1",
     "jose": "6.2.10",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "leaflet": "1.9.4"
   },
   "devDependencies": {
     "jsdom": "26.1.0"
