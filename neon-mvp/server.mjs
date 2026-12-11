@@ -13,7 +13,8 @@ import http from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {venueProposal,publicVenue,applyVenueProposal,verifyVenue,preserveVerification} from './venue-community.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {accessPolicy,canManageMode,canScore,projectWorkspace,mergeWorkspace,viewerEvent} from './access.mjs';
 import {applyMatchCommand,validateSnapshotMatchChanges} from './match-commands.mjs';
@@ -74,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.20'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.21'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
@@ -93,6 +94,45 @@ const server=http.createServer(async(req,res)=>{
     }
     const user=await identity(req);
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
+    const communityMatch=path.match(/^\/api\/venue-community\/([0-9a-f-]+)$/i);
+    if(communityMatch){
+      const org=user.orgs.find(o=>o.id===communityMatch[1]);if(!org)throw error(403,'Organization membership required');
+      if(req.method==='GET'){
+        const {rows:[g]}=await pool.query('SELECT revision::text,locations FROM nexus_mvp.global_locations WHERE singleton=true');
+        const {rows}=await pool.query("SELECT id,payload,status,created_at,reviewed_at,review_note FROM nexus_mvp.venue_submissions WHERE organization_id=$1 AND ($2::boolean OR submitted_by=$3) ORDER BY created_at DESC LIMIT 100",[org.id,org.access.manager,user.person.id]);
+        return send(res,200,{locationRevision:Number(g.revision),locations:g.locations.filter(l=>org.access.manager||l.active).map(publicVenue),submissions:rows});
+      }
+      if(req.method!=='POST')throw error(405,'Method not allowed');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const c=await body(req),db=await pool.connect();
+      try{await db.query('BEGIN');const g=await lockGlobal(db);const access=await freshAccess(db,org.id,user.person.id,accessPolicy);
+        // Require an extant membership even for read-only players.
+        const {rows:[membership]}=await db.query("SELECT m.id FROM nexus_import.nexus_organization_memberships m JOIN nexus_import.nexus_people p ON p.id=m.person_id JOIN nexus_import.nexus_organizations o ON o.id=m.organization_id WHERE m.organization_id=$1 AND m.person_id=$2 AND m.status='active' AND p.status='active' AND NOT p.is_test AND o.status='active' LIMIT 1",[org.id,user.person.id]);if(!membership)throw error(403,'Membership no longer active');
+        if(c.action==='submit'){
+          if(!uuid.test(c.id??''))throw error(400,'Submission ID required');
+          let proposal;try{proposal=venueProposal(c.payload??{})}catch(e){throw error(422,e.message)}
+          if(proposal.target&&!g.locations.some(l=>l.id===proposal.target))throw error(422,'Venue not found');
+          const {rows:[count]}=await db.query("SELECT count(*)::integer AS n FROM nexus_mvp.venue_submissions WHERE organization_id=$1 AND submitted_by=$2 AND status='pending'",[org.id,user.person.id]);if(count.n>=10)throw error(429,'You have ten pending submissions. Wait for review.');
+          await db.query("INSERT INTO nexus_mvp.venue_submissions(id,organization_id,submitted_by,payload) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(id) DO NOTHING",[c.id,org.id,user.person.id,JSON.stringify(proposal)]);await db.query('COMMIT');return send(res,200,{ok:true});
+        }
+        if(!access.manager)throw error(403,'Only managers can review or verify venues');
+        if(!Number.isSafeInteger(c.locationRevision)||c.locationRevision!==g.revision)throw error(409,'Venue directory changed. Refresh before review.');
+        if(c.action==='review'){
+          if(!uuid.test(c.id??'')||!['approved','rejected'].includes(c.decision))throw error(400,'Invalid review');
+          const {rows:[r]}=await db.query("SELECT payload,status FROM nexus_mvp.venue_submissions WHERE id=$1 AND organization_id=$2 FOR UPDATE",[c.id,org.id]);if(!r||r.status!=='pending')throw error(409,'Submission already reviewed or unavailable');
+          if(c.decision==='approved'){let next;try{next=applyVenueProposal(g.locations,venueProposal(r.payload),c.id)}catch(e){throw error(422,e.message)}if(!validateGlobalChange(g.locations,next,await bookings(db),same))throw error(422,'Conflicting venue address or active board assignment');await changeGlobal(db,g,next,user.person.id,org.id);}
+          await db.query("UPDATE nexus_mvp.venue_submissions SET status=$1,reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id=$4 AND organization_id=$5",[c.decision,user.person.id,String(c.note??'').slice(0,1000),c.id,org.id]);
+        }else if(c.action==='verify'){
+          const evidence=typeof c.evidence==='string'?c.evidence.trim():'';if(evidence.length<5||evidence.length>1000||!['address','equipment'].includes(c.scope))throw error(422,'Verification requires evidence and a valid scope');
+          const l=g.locations.find(l=>l.id===c.locationId);if(!l)throw error(404,'Venue not found');
+          if(c.scope==='address'&&(!l.address1||!l.city||!l.postal))throw error(422,'Complete address before verification');
+          if(c.scope==='equipment'&&!l.boards.length)throw error(422,'Enter reviewed board inventory before equipment verification');
+          const next=verifyVenue(g.locations,l.id,c.scope,new Date().toISOString().slice(0,10));if(!validateGlobalChange(g.locations,next,await bookings(db),same))throw error(422,'Invalid verification');
+          await db.query("INSERT INTO nexus_mvp.venue_verifications(id,location_id,organization_id,verified_by,scope,evidence) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),l.id,org.id,user.person.id,c.scope,evidence]);await changeGlobal(db,g,next,user.person.id,org.id);
+        }else throw error(400,'Unknown action');
+        await db.query('COMMIT');return send(res,200,{ok:true});
+      }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+    }
     const trainingMatch=path.match(/^\/api\/training\/([0-9a-f-]+)$/i);
     if(trainingMatch){
       const org=user.orgs.find(o=>o.id===trainingMatch[1]&&o.access.manager);if(!org)throw error(403,'Organization manager access required');
@@ -292,6 +332,7 @@ const server=http.createServer(async(req,res)=>{
       let merged;try{merged=mergeWorkspace(priorState,data.state,org.name,org.access,same)}catch(e){throw error(403,e.message)}
       if(!same(g.locations,merged.locations??[])){
         if(!org.access.manager)throw error(403,'Only organization managers can edit shared locations.');
+        if(!preserveVerification(g.locations,merged.locations))throw error(422,'Use the audited venue verification workflow.');
         if(!validateGlobalChange(g.locations,merged.locations,await bookings(db),same))throw error(422,'Shared location changes would duplicate an address, remove a venue, or affect active board assignments.');
         g=await changeGlobal(db,g,merged.locations,user.person.id,org.id);
       }
