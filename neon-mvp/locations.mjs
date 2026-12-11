@@ -6,6 +6,9 @@ export function validateLocations(locations){
  for(const l of locations){
   if(!l||!str(l.id,150)||!l.id||ids.has(l.id)||!str(l.name,150)||!l.name.trim()||typeof l.active!=='boolean'||!Array.isArray(l.boards)||l.boards.length>128)return false;
   ids.add(l.id);
+  if(l.latitude!==undefined||l.longitude!==undefined){if(typeof l.latitude!=='number'||typeof l.longitude!=='number'||!Number.isFinite(l.latitude)||!Number.isFinite(l.longitude)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180)return false;}
+  if(l.verification!==undefined&&(!l.verification||Object.keys(l.verification).some(k=>!['address','equipment'].includes(k)||typeof l.verification[k]!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(l.verification[k]))))return false;
+  if(l.reportedModels!==undefined&&(!Array.isArray(l.reportedModels)||l.reportedModels.length>20||l.reportedModels.some(m=>!str(m,150))))return false;
   if(l.communityBoardReport!==undefined){const r=l.communityBoardReport;if(!r||r.source!=='MaxTheCap'||!str(r.checkedOn,20)||!Number.isInteger(r.total)||r.total<1||r.total>128||r.soft!==r.total||!r.platformCounts||Object.entries(r.platformCounts).some(([p,n])=>!['BullShooter','DARTSLIVE','PHOENIX'].includes(p)||!Number.isInteger(n)||n<1)||Object.values(r.platformCounts).reduce((a,b)=>a+b,0)!==r.total)return false;}
   if(l.inventoryKnown!==undefined&&typeof l.inventoryKnown!=='boolean')return false;
   if(l.reportedPlatforms!==undefined&&(!Array.isArray(l.reportedPlatforms)||l.reportedPlatforms.length>10||l.reportedPlatforms.some(p=>!str(p,100)||!p.trim())))return false;

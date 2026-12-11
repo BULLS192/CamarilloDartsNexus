@@ -25,7 +25,7 @@ import {validateWorkspace,validateTransition} from './validation.mjs';
 export function createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks}){
 const issuer=new URL(NEON_AUTH_BASE_URL).origin;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8']};
+const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8'],'/street-map.js':['street-map.js','text/javascript; charset=utf-8'],'/maplibre-worker.js':['maplibre-worker.js','text/javascript; charset=utf-8'],'/maplibre.css':['maplibre.css','text/css; charset=utf-8']};
 function send(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
 function error(status,message){return Object.assign(Error(message),{status})}
 async function body(req){let n=0,a=[];for await(const c of req){n+=c.length;if(n>8*1024*1024)throw error(413,'Workspace exceeds MVP size limit');a.push(c)}try{return JSON.parse(Buffer.concat(a).toString('utf8'))}catch{throw error(400,'Invalid JSON')}}
@@ -69,12 +69,12 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+issuer+"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+issuer+" https://tiles.openfreemap.org; worker-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try{
     const path=new URL(req.url,'http://localhost').pathname;
     if(req.method==='GET'&&path==='/health'){
       await pool.query('SELECT 1 FROM nexus_mvp.workspaces LIMIT 1');
-      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.19'});
+      return send(res,200,{ok:true,database:'neon',mode:'production',version:'1.0.0-rc.20'});
     }
     if(path.startsWith('/api/auth/'))return await proxyAuth(req,res,{baseUrl:NEON_AUTH_BASE_URL,publicOrigin});
     if(req.method==='GET'&&path==='/api/config')return send(res,200,{authUrl:NEON_AUTH_BASE_URL,firstPartyAuth:true});
