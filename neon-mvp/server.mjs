@@ -1,3 +1,4 @@
+import {publicListings,validateListing} from './public-events.mjs';
 import {makeBackup,inspectBackup} from './backup.mjs';
 import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelegation,mayDelegate,freshAccess} from './permissions.mjs';
 import {validTocLinkInput,mergeTocEvidence} from './toc-links.mjs';
@@ -26,7 +27,7 @@ import {validateWorkspace,validateTransition} from './validation.mjs';
 export function createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks}){
 const issuer=new URL(NEON_AUTH_BASE_URL).origin;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8'],'/street-map.js':['street-map.js','text/javascript; charset=utf-8'],'/maplibre-worker.js':['maplibre-worker.js','text/javascript; charset=utf-8'],'/maplibre.css':['maplibre.css','text/css; charset=utf-8']};
+const files={'/events':['events.html','text/html; charset=utf-8'],'/events.js':['events.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8'],'/street-map.js':['street-map.js','text/javascript; charset=utf-8'],'/maplibre-worker.js':['maplibre-worker.js','text/javascript; charset=utf-8'],'/maplibre.css':['maplibre.css','text/css; charset=utf-8']};
 function send(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
 function error(status,message){return Object.assign(Error(message),{status})}
 async function body(req){let n=0,a=[];for await(const c of req){n+=c.length;if(n>8*1024*1024)throw error(413,'Workspace exceeds MVP size limit');a.push(c)}try{return JSON.parse(Buffer.concat(a).toString('utf8'))}catch{throw error(400,'Invalid JSON')}}
@@ -92,7 +93,31 @@ const server=http.createServer(async(req,res)=>{
       if(!e)throw error(404,'Scoreboard not published');
       return send(res,200,{org:w.name,event:viewerEvent(e)});
     }
+    if(req.method==='GET'&&path==='/api/public-events'){
+      const {rows:[g]}=await pool.query('SELECT revision::text,locations FROM nexus_mvp.global_locations WHERE singleton=true');
+      const {rows}=await pool.query("SELECT id,location_id,title,first_date::text,start_time::text,recurrence,dart_type,entry_fee::text,source_url,details FROM nexus_mvp.public_event_listings WHERE active=true ORDER BY first_date,start_time,title LIMIT 5000");
+      return send(res,200,{events:publicListings(rows,g?.locations??[])});
+    }
     const user=await identity(req);
+    const listingMatch=path.match(/^\/api\/event-listings\/([0-9a-f-]+)$/i);
+    if(listingMatch){
+      const org=user.orgs.find(o=>o.id===listingMatch[1]&&o.access.owner);
+      if(!org)throw error(403,'Owner access required to manage public events');
+      if(req.method!=='POST')throw error(405,'Method not allowed');
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))throw error(415,'JSON required');
+      const x=await body(req),db=await pool.connect();
+      try{await db.query('BEGIN');const access=await freshAccess(db,org.id,user.person.id,accessPolicy);if(!access.owner)throw error(403,'Owner access revoked');
+        if(x.action==='archive'){
+          if(!uuid.test(x.id??''))throw error(422,'Invalid listing ID');
+          const result=await db.query('UPDATE nexus_mvp.public_event_listings SET active=false,updated_at=now() WHERE id=$1 AND active=true RETURNING id',[x.id]);if(!result.rows.length)throw error(404,'Listing not found');
+        }else{
+          const {rows:[g]}=await db.query('SELECT revision::text,locations FROM nexus_mvp.global_locations WHERE singleton=true');
+          let v;try{v=validateListing(x,g?.locations??[])}catch(e){throw error(422,e.message)}
+          await db.query("INSERT INTO nexus_mvp.public_event_listings(location_id,title,first_date,start_time,recurrence,dart_type,entry_fee,source_url,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(location_id,title,first_date) DO UPDATE SET start_time=EXCLUDED.start_time,recurrence=EXCLUDED.recurrence,dart_type=EXCLUDED.dart_type,entry_fee=EXCLUDED.entry_fee,source_url=EXCLUDED.source_url,details=EXCLUDED.details,active=true,updated_at=now()",[v.locationId,v.title,v.date,v.time,v.recurrence,v.dartType,v.fee,v.source,v.details]);
+        }
+        await db.query('COMMIT');return send(res,200,{ok:true});
+      }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+    }
     if(req.method==='GET'&&path==='/api/me')return send(res,200,user);
     const communityMatch=path.match(/^\/api\/venue-community\/([0-9a-f-]+)$/i);
     if(communityMatch){

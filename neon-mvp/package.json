@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node build-regional-map.mjs && node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && node -e \"const fs=require('node:fs');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css','public/maplibre.css');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js','public/maplibre-worker.js')\" && esbuild street-map.mjs --bundle --platform=browser --format=esm --outfile=public/street-map.js && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs",
+    "build": "node build-regional-map.mjs && node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && node -e \"const fs=require('node:fs');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css','public/maplibre.css');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js','public/maplibre-worker.js')\" && esbuild street-map.mjs --bundle --platform=browser --format=esm --outfile=public/street-map.js && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs public-events.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {
