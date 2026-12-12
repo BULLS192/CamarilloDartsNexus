@@ -105,3 +105,6 @@ Chrome fetched live OpenFreeMap style, sprites, vector tiles and fonts but the h
 
 ## Venue save regression — 12 December 2026
 Existing community reports with steel+soft inventory and Radikal Darts/Medalist were rejected by the original soft-only validator, blocking unrelated location edits. Validate total = steel + soft and platform counts = soft, support legacy soft-only reports and preserve unverified evidence separately from configured inventory. Explicit optional contacts, targeted validation errors, correct mixed report display, save confirmation after persistence, and regression test for seven soft-tip boards with blank contacts and coordinates. Production data not changed by this patch.
+
+## Expanded manual public Events listings
+Owner-only form supports first date/weekday, sign-up and darts fly times, optional original source, weekly/alternate weekly/monthly/one-off recurrence, end/cancelled dates, draw, format, organizer, fee, bar-match multiplier and cap, separate added money, honey pot threshold, bounty and other conditions. Stable ID editing and archival; public read-only calendar displays options and keeps venue contacts private. Existing seven source-linked listings retained; new options default empty. No automatic payout or bracket creation. Houston Central time only. Isolated validator and HTTP regression tests added.
