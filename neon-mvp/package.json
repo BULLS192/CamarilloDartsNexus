@@ -1,0 +1,26 @@
+{
+  "name": "nexus-neon-mvp",
+  "version": "1.0.0-rc.23",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build-regional-map.mjs && node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && node -e \"const fs=require('node:fs');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css','public/maplibre.css');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js','public/maplibre-worker.js')\" && esbuild street-map.mjs --bundle --platform=browser --format=esm --outfile=public/street-map.js && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs public-events.test.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@neon/auth": "0.8.2",
+    "pg": "8.23.1",
+    "jose": "6.2.10",
+    "esbuild": "0.28.2",
+    "leaflet": "1.9.4",
+    "us-atlas": "3.0.1",
+    "topojson-client": "3.1.0",
+    "maplibre-gl": "5.6.2"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
