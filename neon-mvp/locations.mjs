@@ -1,5 +1,13 @@
 // Organization-scoped venue inventory. Legacy unconfigured events retain their board pool.
 const str=(x,n)=>typeof x==='string'&&x.length<=n;
+// Community counts are evidence only, never bookable board inventory.
+export function validateCommunityBoardReport(r){
+ if(!r||r.source!=='MaxTheCap'||!str(r.checkedOn,20)||!Number.isInteger(r.total)||r.total<1||r.total>128||!Number.isInteger(r.soft)||r.soft<0)return false;
+ const steel=r.steel===undefined?0:r.steel;
+ if(!Number.isInteger(steel)||steel<0||steel+r.soft!==r.total||!r.platformCounts||typeof r.platformCounts!=='object'||Array.isArray(r.platformCounts))return false;
+ const counts=Object.entries(r.platformCounts);
+ return counts.every(([p,n])=>['BullShooter','DARTSLIVE','PHOENIX','Radikal Darts','Medalist'].includes(p)&&Number.isInteger(n)&&n>0)&&counts.reduce((a,[,n])=>a+n,0)===r.soft;
+}
 export function validateLocations(locations){
  if(!Array.isArray(locations)||locations.length>200)return false;
  const ids=new Set();
@@ -10,7 +18,7 @@ export function validateLocations(locations){
   if(l.latitude!==undefined||l.longitude!==undefined){if(typeof l.latitude!=='number'||typeof l.longitude!=='number'||!Number.isFinite(l.latitude)||!Number.isFinite(l.longitude)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180)return false;}
   if(l.verification!==undefined&&(!l.verification||Object.keys(l.verification).some(k=>!['address','equipment'].includes(k)||typeof l.verification[k]!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(l.verification[k]))))return false;
   if(l.reportedModels!==undefined&&(!Array.isArray(l.reportedModels)||l.reportedModels.length>20||l.reportedModels.some(m=>!str(m,150))))return false;
-  if(l.communityBoardReport!==undefined){const r=l.communityBoardReport;if(!r||r.source!=='MaxTheCap'||!str(r.checkedOn,20)||!Number.isInteger(r.total)||r.total<1||r.total>128||r.soft!==r.total||!r.platformCounts||Object.entries(r.platformCounts).some(([p,n])=>!['BullShooter','DARTSLIVE','PHOENIX'].includes(p)||!Number.isInteger(n)||n<1)||Object.values(r.platformCounts).reduce((a,b)=>a+b,0)!==r.total)return false;}
+  if(l.communityBoardReport!==undefined&&!validateCommunityBoardReport(l.communityBoardReport))return false;
   if(l.inventoryKnown!==undefined&&typeof l.inventoryKnown!=='boolean')return false;
   if(l.reportedPlatforms!==undefined&&(!Array.isArray(l.reportedPlatforms)||l.reportedPlatforms.length>10||l.reportedPlatforms.some(p=>!str(p,100)||!p.trim())))return false;
   for(const k of ['address1','address2','city','state','postal','country','contactName','phone','email','website','notes'])if(!str(l[k],k==='notes'?2000:300))return false;

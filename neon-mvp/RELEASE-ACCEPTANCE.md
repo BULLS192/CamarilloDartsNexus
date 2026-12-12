@@ -102,3 +102,6 @@ Structured proposed board quantities separate from actual board inventory, manua
 
 ## RC23 street map readiness
 Chrome fetched live OpenFreeMap style, sprites, vector tiles and fonts but the hidden canvas did not meet visible readiness timeout. Render canvas visibly with an unobtrusive loading overlay, use style/render/load events, allow 30 seconds and retain local fallback. Do not treat a failed tile request as fatal before timeout. Actual provider acceptance still requires a visible screenshot.
+
+## Venue save regression — 12 December 2026
+Existing community reports with steel+soft inventory and Radikal Darts/Medalist were rejected by the original soft-only validator, blocking unrelated location edits. Validate total = steel + soft and platform counts = soft, support legacy soft-only reports and preserve unverified evidence separately from configured inventory. Explicit optional contacts, targeted validation errors, correct mixed report display, save confirmation after persistence, and regression test for seven soft-tip boards with blank contacts and coordinates. Production data not changed by this patch.
