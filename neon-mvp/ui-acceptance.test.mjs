@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {JSDOM} from 'jsdom';import {blankWorkspace,accessPolicy} from './access.mjs';import {applyMatchCommand} from './match-commands.mjs';import {validateWorkspace} from './validation.mjs';import {ownPlayerView} from './player-portal.mjs';
 const org={id:'11111111-1111-4111-8111-111111111111',name:'Space City Darts',roles:['owner'],access:accessPolicy(['owner'])},person={id:'22222222-2222-4222-8222-222222222222',nexus_id:'NX-0000001',display_name:'Fictional Founder'};
-async function harness(t){
- let state=blankWorkspace(org.name),revision=0,writes=0;const errors=[];let listings=[];
+async function harness(t,workspaceOrg=org,initialListings=[]){
+ const org=workspaceOrg;let state=blankWorkspace(org.name),revision=0,writes=0;const errors=[];let listings=structuredClone(initialListings);
  const dom=new JSDOM(readFileSync(new URL('./public/index.html',import.meta.url),'utf8'),{url:'https://nexus.omnidite.com/',runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window,d=w.document; t.after(()=>w.close());
  w.structuredClone=structuredClone;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Request=Request;w.Response=Response;w.Headers=Headers;w.confirm=()=>true;w.HTMLElement.prototype.scrollIntoView=()=>{};w.SVGSVGElement.prototype.createSVGRect=()=>({});Object.defineProperty(w.HTMLElement.prototype,'clientWidth',{configurable:true,get(){return this.id==='venue-map'?900:800;}});Object.defineProperty(w.HTMLElement.prototype,'clientHeight',{configurable:true,get(){return this.id==='venue-map'?440:600;}});
  w.addEventListener('error',e=>errors.push(e.message));w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
@@ -49,4 +49,14 @@ test('manual listing form renders, accepts source-free input, shows match percen
  change('#public-listing-form [name="title"]','Test weekly listing');change('#public-listing-form [name="date"]','2026-12-18');assert.equal($('#listing-weekday').value,'5');
  change('#public-listing-form [name="signupTime"]','19:30');change('#public-listing-form [name="time"]','20:00');change('#public-listing-form [name="barMatch"]','0.5');f.elements.barMatch.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal($('#listing-match-percent').textContent,'50%');
  change('#public-listing-form [name="honeyWomen"]','4');click('#listing-submit');await wait(()=>!!$('[data-listing-edit]'));click('[data-listing-edit]');assert.equal(f.elements.title.value,'Test weekly listing');assert.equal(f.elements.signupTime.value,'19:30');assert.equal(f.elements.honeyWomen.value,'4');assert.equal($('#listing-match-percent').textContent,'50%');assert.equal($('#listing-submit').textContent,'Save changes');assert.equal(a.errors.length,0,a.errors.join('; '));
+});
+
+test('Camarillo workspace exposes shared recurring listings in native calendar, with filters and details; never creates a competition',async t=>{
+ const cd={...org,name:'Camarillo Darts'},listings=[{id:'one',title:'Community blind draw',first_date:'2026-12-14',start_time:'20:00',recurrence:'weekly',dart_type:'soft',entry_fee:'10',source_url:null,venue:{id:'v1',name:'Practice venue',city:'Houston',address:'Practice address'},options:{signupTime:'19:30',barMatch:0.5,drawType:'Blind draw',repeatEvery:1}},{id:'two',title:'Steel night',first_date:'2026-12-18',start_time:'21:00',recurrence:'weekly',dart_type:'steel',entry_fee:null,venue:{id:'v2',name:'Other venue',city:'Houston'},options:{skipDates:['2026-12-25']}}];
+ const a=await harness(t,cd,listings),{$,click,change,wait}=a;
+ click('[data-act="tab"][data-id="community-events"]');await wait(()=>$('#workspace-events #status')?.textContent.includes('2 published'));change('#workspace-events #date','2026-12-14');assert.equal(a.d.querySelectorAll('#workspace-events .event-card').length,2);assert.match($('#workspace-events').textContent,/Practice venue/);
+ change('#workspace-events #type','soft');assert.equal(a.d.querySelectorAll('#workspace-events .event-card').length,1);click('#workspace-events .event-card');assert.match($('#workspace-events #detail').textContent,/50%/);assert.match($('#workspace-events #detail').textContent,/7:30 PM/);
+ change('#workspace-events #type','all');change('#workspace-events #date','2026-12-21');assert.equal(a.d.querySelectorAll('#workspace-events .event-card').length,1);
+ change('#workspace-events #view','month');assert.ok(a.d.querySelectorAll('#workspace-events .event-card').length>1);assert.equal(a.state.events.length,0);assert.equal(a.writes,0);
+ click('[data-act="tab"][data-id="calendar"]');assert.ok($('#public-listing-form'));assert.ok($('[data-act="tab"][data-id="community-events"]'));assert.equal(a.errors.length,0,a.errors.join('; '));
 });
