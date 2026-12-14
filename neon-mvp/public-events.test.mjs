@@ -15,3 +15,11 @@ test('weekly, alternating weekly, monthly and one-off calendar dates, cancellati
  assert.equal(occurs(e,d('2026-12-15')),true);assert.equal(occurs(e,d('2026-12-22')),false);assert.equal(occurs(e,d('2026-12-29')),true);assert.equal(occurs(e,d('2027-01-05')),false);assert.equal(occurs({...e,options:{repeatEvery:2}},d('2026-12-22')),false);
  assert.equal(occurs({...e,recurrence:'monthly',options:{}},d('2027-01-19')),true);assert.equal(occurs({...e,recurrence:'once',options:{}},d('2026-12-22')),false);
 });
+
+import {matchesEvent,sortEvents,eventMapGroups} from './public/events-filters.js';
+test('event filters combine, preserve zero vs unknown, and map only recorded coordinates',()=>{
+ const date=new Date('2026-12-14T00:00:00Z'),e={title:'Blind Draw',dart_type:'soft',recurrence:'weekly',entry_fee:'0',start_time:'19:00',venue:{id:'a',name:'Venue A',city:'Houston',latitude:29.76,longitude:-95.36},options:{barMatch:0.5,drawType:'Blind draw'}},b={...e,entry_fee:null,venue:{id:'b',name:'Venue B',city:'Spring',latitude:null,longitude:null}};
+ assert.ok(matchesEvent(e,date,{type:'soft',city:'Houston',weekday:'1',fee:'free',prize:'match',draw:'Blind draw'}));assert.equal(matchesEvent(b,date,{fee:'10'}),false);assert.equal(matchesEvent(e,date,{weekday:'2'}),false);assert.equal(sortEvents([b,e],'fee-desc')[1],b);
+ const m=eventMapGroups([{event:e,date},{event:e,date},{event:b,date}]);assert.equal(m.groups.length,1);assert.equal(m.groups[0].occurrences.length,2);assert.equal(m.unmapped.length,1);assert.equal(m.groups[0].point[0],29.76);
+ const [row]=publicListings([{location_id:'a',source_url:null}], [{...venues[0],latitude:29.76,longitude:-95.36}]);assert.equal(row.venue.latitude,29.76);assert.equal(row.venue.email,undefined);
+});
