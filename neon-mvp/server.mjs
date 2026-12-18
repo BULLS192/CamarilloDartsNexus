@@ -1,3 +1,4 @@
+import {handleChampionship} from './championship-route.mjs';
 import {publicListings,validateListing} from './public-events.mjs';
 import {makeBackup,inspectBackup} from './backup.mjs';
 import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelegation,mayDelegate,freshAccess} from './permissions.mjs';
@@ -99,6 +100,8 @@ const server=http.createServer(async(req,res)=>{
       return send(res,200,{events:publicListings(rows,g?.locations??[])});
     }
     const user=await identity(req);
+    const cityMatch=path.match(/^\/api\/championship\/([0-9a-f-]+)$/i);
+    if(cityMatch)return await handleChampionship({req,res,pool,user,orgId:cityMatch[1],send,error,body});
     const listingMatch=path.match(/^\/api\/event-listings\/([0-9a-f-]+)$/i);
     if(listingMatch){
       const org=user.orgs.find(o=>o.id===listingMatch[1]&&o.access.owner);
