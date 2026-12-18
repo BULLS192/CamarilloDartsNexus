@@ -1,4 +1,4 @@
-import {handleChampionship} from './championship-route.mjs';
+import {handleChampionship,handlePublicChampionship} from './championship-route.mjs';
 import {publicListings,validateListing} from './public-events.mjs';
 import {makeBackup,inspectBackup} from './backup.mjs';
 import {effectiveRoleExpression,roleJoins,roleFilter,memberRoles,normalizeDelegation,mayDelegate,freshAccess} from './permissions.mjs';
@@ -28,7 +28,7 @@ import {validateWorkspace,validateTransition} from './validation.mjs';
 export function createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks}){
 const issuer=new URL(NEON_AUTH_BASE_URL).origin;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const files={'/events':['events.html','text/html; charset=utf-8'],'/events.js':['events.js','text/javascript; charset=utf-8'],'/events-filters.js':['events-filters.js','text/javascript; charset=utf-8'],'/events-schedule.js':['events-schedule.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8'],'/street-map.js':['street-map.js','text/javascript; charset=utf-8'],'/maplibre-worker.js':['maplibre-worker.js','text/javascript; charset=utf-8'],'/maplibre.css':['maplibre.css','text/css; charset=utf-8']};
+const files={'/city-singles':['city-singles.html','text/html; charset=utf-8'],'/city-singles.js':['city-singles.js','text/javascript; charset=utf-8'],'/city-singles.css':['city-singles.css','text/css; charset=utf-8'],'/events':['events.html','text/html; charset=utf-8'],'/events.js':['events.js','text/javascript; charset=utf-8'],'/events-filters.js':['events-filters.js','text/javascript; charset=utf-8'],'/events-schedule.js':['events-schedule.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/app.css':['app.css','text/css; charset=utf-8'],'/leaflet.css':['leaflet.css','text/css; charset=utf-8'],'/street-map.js':['street-map.js','text/javascript; charset=utf-8'],'/maplibre-worker.js':['maplibre-worker.js','text/javascript; charset=utf-8'],'/maplibre.css':['maplibre.css','text/css; charset=utf-8']};
 function send(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
 function error(status,message){return Object.assign(Error(message),{status})}
 async function body(req){let n=0,a=[];for await(const c of req){n+=c.length;if(n>8*1024*1024)throw error(413,'Workspace exceeds MVP size limit');a.push(c)}try{return JSON.parse(Buffer.concat(a).toString('utf8'))}catch{throw error(400,'Invalid JSON')}}
@@ -99,6 +99,7 @@ const server=http.createServer(async(req,res)=>{
       const {rows}=await pool.query("SELECT id,location_id,title,first_date::text,start_time::text,recurrence,dart_type,entry_fee::text,source_url,details,event_options FROM nexus_mvp.public_event_listings WHERE active=true ORDER BY first_date,start_time,title LIMIT 5000");
       return send(res,200,{events:publicListings(rows,g?.locations??[])});
     }
+    if(path==='/api/public-championship')return await handlePublicChampionship({req,res,pool,send,error,body});
     const user=await identity(req);
     const cityMatch=path.match(/^\/api\/championship\/([0-9a-f-]+)$/i);
     if(cityMatch)return await handleChampionship({req,res,pool,user,orgId:cityMatch[1],send,error,body});
@@ -396,4 +397,5 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
  const pool=new pg.Pool({connectionString:DATABASE_URL,max:5,connectionTimeoutMillis:12000,statement_timeout:10000});
  createNexusServer({pool,authBaseUrl:NEON_AUTH_BASE_URL,jwks:createRemoteJWKSet(new URL(NEON_AUTH_JWKS_URL))}).listen(Number(process.env.PORT||8787),'0.0.0.0',()=>console.log('NEXUS production MVP started'));
 }
+
 

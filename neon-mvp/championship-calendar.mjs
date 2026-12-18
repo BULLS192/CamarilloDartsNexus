@@ -172,3 +172,23 @@ export const schedule=[
   }
 ];
 
+
+// Calendar listings are authoritative before play begins. Keep an explicit pending
+// amendment on started/closed events rather than silently changing historical records.
+export function syncCalendar(state,rows,locations){
+ const s=structuredClone(state),byId=new Map(rows.map(r=>[r.id,r])),venues=new Map(locations.map(v=>[v.id,v]));
+ for(const e of s.events){
+  const r=byId.get(e.id);
+  if(!r){e.calendarWarning='Linked public calendar listing is missing';continue;}
+  const date=r.first_date?.slice(0,10),time=r.start_time?.slice(0,5),v=venues.get(r.location_id);
+  const advertised=r.event_options?.moneyAdded;
+  const next={date,time,venueId:r.location_id,venue:v?.name??(r.location_id===e.venueId?e.venue:null),promised:typeof advertised==='number'&&Number.isFinite(advertised)&&advertised>=0?Math.round(advertised*100):null};
+  if(!r.active){e.calendarWarning='Linked calendar event is archived; review before opening or launching';continue;}
+  if(!date||!time||!next.venue){e.calendarWarning='Calendar amendment needs valid date, time and venue';continue;}
+  const changed=Object.keys(next).some(k=>e[k]!==next[k]);
+  if(['scheduled','registration'].includes(e.status)){Object.assign(e,next);delete e.calendarWarning;delete e.pendingAmendment;}
+  else if(changed){e.calendarWarning='Calendar amendment requires director review on a started event';e.pendingAmendment=next;}
+  else{delete e.calendarWarning;delete e.pendingAmendment;}
+ }
+ return s;
+}

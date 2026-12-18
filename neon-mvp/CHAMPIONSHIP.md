@@ -13,3 +13,23 @@ Finals trophy expense is input separately; no speculative sponsor receipts. The 
 ## Persistence and testing
 Dedicated state table / operations audit, revision compare, transactional per-organization serialization, operation idempotency; no generic tournament writes. App role cannot update/delete the operations ledger. Existing NEXUS authentication and SCD membership; owner controls season policy, tournament director controls event operations, members can register themselves.
 Run node --test championship.test.mjs championship-route.test.mjs. Test fixture players are fictional and not written to production. 
+
+## Live operation and rehearsal (rc.24)
+
+Open Space City Darts → City Singles Championship → Run complete demo. Eleven fictional
+checkpoints use the same engine locally in browser memory. They do not issue championship
+API writes or create player profiles; remaining demo fixtures use synthetic leg results.
+Step 4 shows a single dart entered and allows actual touch scoring. Exit demo returns to
+the production season. The final checkpoint runs three additional simulated qualifiers,
+cancels unused demo-only events and finishes a four-player final.
+
+Public page: /city-singles. No login is needed to request registration or view calls,
+standings, bracket or results. Directors verify a permanent player ID (or create a
+directory profile without a login). Director assignment generates an expiring-by-match
+tablet capability in the link fragment. Only that match's scoring commands are allowed;
+reissuing or completing the match revokes the old capability. Scores are confirmed per
+leg. All public writes are revision-checked and separately audited with keys redacted.
+Live editing permits explained corrections and invalidates dependent played or assigned
+matches when their participants change. Results can be reopened only after reversing
+payout records. Closed results remain locked. Calendar listings are authoritative for
+scheduled/open events; started events display amendments for explicit director adoption.
