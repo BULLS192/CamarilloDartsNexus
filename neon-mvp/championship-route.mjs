@@ -48,7 +48,7 @@ export async function handleChampionship({req,res,pool,user,orgId,send,error,bod
   }
   if(c.action==='assign'){if(!tokenOk(c.tabletToken))throw error(422,'Secure tablet token required');c.tabletHash=hash(c.tabletToken);delete c.tabletToken;c.now=new Date().toISOString();}
   let state;try{state=applyChampionship(await currentState(db,r),c,a)}catch(e){throw error(422,e.message)}
-  const revision=c.revision+1;
+  const revision=Number(r?.revision??0)+1;
   await db.query('INSERT INTO nexus_mvp.city_championships(organization_id,revision,state) VALUES($1,$2,$3::jsonb) ON CONFLICT(organization_id) DO UPDATE SET revision=EXCLUDED.revision,state=EXCLUDED.state,updated_at=now()',[org.id,revision,JSON.stringify(state)]);
   await db.query('INSERT INTO nexus_mvp.city_championship_operations(organization_id,operation_id,actor_id,revision,request_hash,command) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[org.id,c.operationId,user.person.id,revision,requestHash,JSON.stringify(c)]);
   await db.query('COMMIT');return send(res,200,view({revision,state},a));
@@ -67,7 +67,7 @@ function tabletView(state,c){
  const e=state.events.find(x=>x.id===c.eventId);if(!e)throw Error('Unknown event');
  const {m,ids,phase}=findMatch(e,c.phase,c.matchId);
  if(!tokenOk(c.token)||typeof m.tabletHash!=='string'||!tokenOk(m.tabletHash)||!timingSafeEqual(Buffer.from(hash(c.token),'hex'),Buffer.from(m.tabletHash,'hex'))||!m.board||m.result)throw Error('Board scoring link expired or invalid');
- return {eventId:e.id,matchId:m.id,phase,board:m.board,players:ids.map(id=>({id,name:e.entries.find(p=>p.id===id)?.name??'Player'})),score:scoreboard(m,ids),cork:m.cork};
+ return {eventId:e.id,matchId:m.id,phase,board:m.board,matchRevision:m.scoreRevision??0,players:ids.map(id=>({id,name:e.entries.find(p=>p.id===id)?.name??'Player'})),score:scoreboard(m,ids),cork:m.cork};
 }
 export async function handlePublicChampionship({req,res,pool,send,error,body}){
  if(req.method==='GET'){
@@ -88,17 +88,18 @@ export async function handlePublicChampionship({req,res,pool,send,error,body}){
   const {rows:[r]}=await db.query(select+' FOR UPDATE',[SCD]);
   const {rows:[prior]}=await db.query('SELECT request_hash FROM nexus_mvp.city_championship_public_operations WHERE organization_id=$1 AND operation_id=$2',[SCD,c.operationId]);
   if(prior){if(prior.request_hash!==requestHash)throw error(409,'Operation ID already used');await db.query('COMMIT');return send(res,200,{ok:true,duplicate:true,revision:Number(r?.revision??0)});}
-  if(Number(r?.revision??0)!==c.revision)throw error(409,'Championship changed; refresh and retry');
+  if(c.action==='request'&&Number(r?.revision??0)!==c.revision)throw error(409,'Championship changed; refresh and retry');
   const previous=await currentState(db,r);let state,audit;
   if(c.action==='request'){
    try{state=requestRegistration(previous,{...c,requestId:c.operationId})}catch(e){throw error(422,e.message)}
    audit={action:'request',eventId:c.eventId,requestId:c.operationId}; // name and optional ID are stored only on the private request
   }else{
-   try{tabletView(previous,c)}catch(e){throw error(403,e.message)}
+   let tablet;try{tablet=tabletView(previous,c)}catch(e){throw error(403,e.message)}
+   if(!Number.isSafeInteger(c.matchRevision)||c.matchRevision!==tablet.matchRevision)throw error(409,'This board score changed; refresh and retry');
    audit={action:c.action,eventId:c.eventId,phase:c.phase,matchId:c.matchId,...(c.dart?{dart:c.dart}:{}),...(c.starter?{starter:c.starter}:{})};
    try{state=applyChampionship(previous,audit,{tablet:c.phase+'|'+c.matchId})}catch(e){throw error(422,e.message)}
   }
-  const revision=c.revision+1;
+  const revision=Number(r?.revision??0)+1;
   await db.query('INSERT INTO nexus_mvp.city_championships(organization_id,revision,state) VALUES($1,$2,$3::jsonb) ON CONFLICT(organization_id) DO UPDATE SET revision=EXCLUDED.revision,state=EXCLUDED.state,updated_at=now()',[SCD,revision,JSON.stringify(state)]);
   await db.query('INSERT INTO nexus_mvp.city_championship_public_operations(organization_id,operation_id,revision,request_hash,command) VALUES($1,$2,$3,$4,$5::jsonb)',[SCD,c.operationId,revision,requestHash,JSON.stringify(audit)]);
   let tablet=null;if(c.action!=='request'){try{tablet=tabletView(state,c)}catch{/* Completed match: capability revoked. */}}

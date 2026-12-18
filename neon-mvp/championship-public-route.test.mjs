@@ -24,8 +24,9 @@ test('unauthenticated registration and restricted tablet route, optimistic revis
  await assert.rejects(call('POST',{...scope,token:'b'.repeat(64),action:'tablet-view'}),{status:403});
  const t=await call('POST',{...scope,action:'tablet-view'});assert.equal(t.tablet.board,1);
  await assert.rejects(call('POST',{...scope,action:'assign'}),{status:400});
- const start=await call('POST',{...scope,action:'start-leg',starter:t.tablet.players[0].id,revision:1,operationId:randomUUID()});
- const dart=await call('POST',{...scope,action:'dart',dart:{n:20,m:3},revision:start.revision,operationId:randomUUID()});assert.equal(dart.tablet.score.remaining[0],441);
+ const start=await call('POST',{...scope,action:'start-leg',starter:t.tablet.players[0].id,revision:1,matchRevision:t.tablet.matchRevision,operationId:randomUUID()});
+ const dart=await call('POST',{...scope,action:'dart',dart:{n:20,m:3},revision:1,matchRevision:start.tablet.matchRevision,operationId:randomUUID()});assert.equal(dart.tablet.score.remaining[0],441);
+ await assert.rejects(call('POST',{...scope,action:'dart',dart:{n:20,m:3},revision:dart.revision,matchRevision:start.tablet.matchRevision,operationId:randomUUID()}),{status:409});
  assert.ok(!JSON.stringify([...ops.values()]).includes(token));
  assert.ok(!JSON.stringify(await call('GET')).includes('nexus:DEMO'));
 });

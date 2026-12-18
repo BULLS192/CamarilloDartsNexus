@@ -186,7 +186,7 @@ export function syncCalendar(state,rows,locations){
   if(!r.active){e.calendarWarning='Linked calendar event is archived; review before opening or launching';continue;}
   if(!date||!time||!next.venue){e.calendarWarning='Calendar amendment needs valid date, time and venue';continue;}
   const changed=Object.keys(next).some(k=>e[k]!==next[k]);
-  if(['scheduled','registration'].includes(e.status)){Object.assign(e,next);delete e.calendarWarning;delete e.pendingAmendment;}
+  if(['scheduled','registration'].includes(e.status)){Object.assign(e,next);const softBoards=(v?.boards??[]).filter(b=>b.enabled!==false&&String(b.dartType??'').toLowerCase()==='soft tip').length;if(!e.boardCountConfigured&&softBoards>0)e.boardCount=Math.min(64,softBoards);delete e.calendarWarning;delete e.pendingAmendment;}
   else if(changed){e.calendarWarning='Calendar amendment requires director review on a started event';e.pendingAmendment=next;}
   else{delete e.calendarWarning;delete e.pendingAmendment;}
  }

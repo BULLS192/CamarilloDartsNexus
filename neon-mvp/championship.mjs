@@ -159,7 +159,7 @@ export function applyChampionship(previous,c,actor,rng=Math.random){
  }
  case 'boards':
   check(['registration','groups','knockout'].includes(e.status)&&Number.isInteger(c.count)&&c.count>=1&&c.count<=64,'Choose 1–64 boards');
-  check(!matchList(e).some(x=>x.m.board>c.count&&!x.m.result),'Release boards outside the new range first');e.boardCount=c.count;break;
+  check(!matchList(e).some(x=>x.m.board>c.count&&!x.m.result),'Release boards outside the new range first');e.boardCount=c.count;e.boardCountConfigured=true;break;
  case 'live-edit':
   check(['registration','groups','knockout','results'].includes(e.status)&&typeof c.enabled==='boolean','Live editing is available during event operations');e.liveEdit=c.enabled;break;
  case 'apply-amendment':

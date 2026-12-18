@@ -33,3 +33,5 @@ Live editing permits explained corrections and invalidates dependent played or a
 matches when their participants change. Results can be reopened only after reversing
 payout records. Closed results remain locked. Calendar listings are authoritative for
 scheduled/open events; started events display amendments for explicit director adoption.
+
+Tablet demonstration: /city-singles?demo=tablet; score all three games yourself with no writes. Tablet mutations use per-match optimistic revisions so scoring separate boards does not conflict. Before launch the default board count follows enabled soft-tip venue boards, unless the director overrides it.

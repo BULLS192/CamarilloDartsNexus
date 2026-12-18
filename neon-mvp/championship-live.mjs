@@ -22,13 +22,13 @@ export function cityBoardAction(e,c,actor,onResult){
   check(actor.director,'Director required');check(Number.isInteger(c.board)&&c.board>=1&&c.board<=(e.boardCount??4),'Select a configured board');
   check(!m.board||m.board===c.board||!m.live,'Release an unstarted assignment before moving it');
   check(!active.some(x=>x.m.board===c.board),'Board is occupied');check(!active.some(x=>x.ids.some(id=>ids.includes(id))),'A player is already called to another board');
-  m.board=c.board;m.calledAt=c.now??null;m.tabletHash=c.tabletHash??null;return;
+  m.scoreRevision=(m.scoreRevision??0)+1;m.board=c.board;m.calledAt=c.now??null;m.tabletHash=c.tabletHash??null;return;
  }
  if(c.action==='release'){
   check(actor.director&&!m.live,'Cannot release a started match. Use audited live editing.');delete m.board;delete m.tabletHash;delete m.calledAt;return;
  }
  check(m.board,'Call match to a board first');
- check(actor.director||actor.tablet===phase+'|'+m.id,'Scoring permission denied');
+ check(actor.director||actor.tablet===phase+'|'+m.id,'Scoring permission denied');m.scoreRevision=(m.scoreRevision??0)+1;
  m.live??={winners:[],completed:[],game:null,pending:[],starter:null};
  const l=m.live;
  if(c.action==='start-leg'){
