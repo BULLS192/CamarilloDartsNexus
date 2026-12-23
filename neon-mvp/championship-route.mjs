@@ -67,7 +67,7 @@ function tabletView(state,c){
  const e=state.events.find(x=>x.id===c.eventId);if(!e)throw Error('Unknown event');
  const {m,ids,phase}=findMatch(e,c.phase,c.matchId);
  if(!tokenOk(c.token)||typeof m.tabletHash!=='string'||!tokenOk(m.tabletHash)||!timingSafeEqual(Buffer.from(hash(c.token),'hex'),Buffer.from(m.tabletHash,'hex'))||!m.board||m.result)throw Error('Board scoring link expired or invalid');
- return {eventId:e.id,matchId:m.id,phase,board:m.board,matchRevision:m.scoreRevision??0,players:ids.map(id=>({id,name:e.entries.find(p=>p.id===id)?.name??'Player'})),score:scoreboard(m,ids),cork:m.cork};
+ return {eventId:e.id,matchId:m.id,phase,board:m.board,matchRevision:m.scoreRevision??0,players:ids.map(id=>({id,name:e.entries.find(p=>p.id===id)?.name??'Player'})),score:scoreboard(m,ids),cork:m.live?m.cork:null};
 }
 export async function handlePublicChampionship({req,res,pool,send,error,body}){
  if(req.method==='GET'){
@@ -96,7 +96,7 @@ export async function handlePublicChampionship({req,res,pool,send,error,body}){
   }else{
    let tablet;try{tablet=tabletView(previous,c)}catch(e){throw error(403,e.message)}
    if(!Number.isSafeInteger(c.matchRevision)||c.matchRevision!==tablet.matchRevision)throw error(409,'This board score changed; refresh and retry');
-   audit={action:c.action,eventId:c.eventId,phase:c.phase,matchId:c.matchId,...(c.dart?{dart:c.dart}:{}),...(c.starter?{starter:c.starter}:{})};
+   audit={action:c.action,eventId:c.eventId,phase:c.phase,matchId:c.matchId,...(c.dart?{dart:c.dart}:{}),...(c.starter?{starter:c.starter}:{}),...(c.coinTossWinner?{coinTossWinner:c.coinTossWinner}:{})};
    try{state=applyChampionship(previous,audit,{tablet:c.phase+'|'+c.matchId})}catch(e){throw error(422,e.message)}
   }
   const revision=Number(r?.revision??0)+1;

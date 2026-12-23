@@ -3,6 +3,7 @@ export const schedule=[
   {
     "id": "8f67250c-915b-463a-99f6-eaba98367d22",
     "number": 1,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-01-09",
     "time": "13:00",
@@ -13,6 +14,7 @@ export const schedule=[
   {
     "id": "211b64a6-2c8d-4b05-9d1b-4fe144947ab2",
     "number": 2,
+    "host": "Adam Deyloff",
     "stage": "qualifier",
     "date": "2027-01-23",
     "time": "13:00",
@@ -23,6 +25,7 @@ export const schedule=[
   {
     "id": "1a6b39d2-80b0-40d9-bde9-38d2d326c14c",
     "number": 3,
+    "host": "Adam Deyloff",
     "stage": "qualifier",
     "date": "2027-02-13",
     "time": "13:00",
@@ -33,6 +36,7 @@ export const schedule=[
   {
     "id": "1506a5ba-20a1-4905-9f04-bb15fb01a2f4",
     "number": 4,
+    "host": "Alan Conner",
     "stage": "qualifier",
     "date": "2027-03-13",
     "time": "13:00",
@@ -43,6 +47,7 @@ export const schedule=[
   {
     "id": "af6e46db-52b4-43b7-b9a9-60b637751431",
     "number": 5,
+    "host": "Matt Taylor",
     "stage": "qualifier",
     "date": "2027-03-27",
     "time": "13:00",
@@ -53,6 +58,7 @@ export const schedule=[
   {
     "id": "e76867a6-ef61-40fa-b58a-a8a6e7afc477",
     "number": 6,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-04-17",
     "time": "13:00",
@@ -63,6 +69,7 @@ export const schedule=[
   {
     "id": "679a95bf-c2d0-4b0e-997e-e86bf6cfb2d3",
     "number": 7,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-05-15",
     "time": "13:00",
@@ -73,6 +80,7 @@ export const schedule=[
   {
     "id": "e86259d6-3997-406b-967b-2c4cb4cab913",
     "number": 8,
+    "host": "Alan Conner",
     "stage": "qualifier",
     "date": "2027-05-29",
     "time": "13:00",
@@ -83,6 +91,7 @@ export const schedule=[
   {
     "id": "445d1703-2db5-4df3-9812-fc882c7e92d6",
     "number": 9,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-06-12",
     "time": "13:00",
@@ -93,6 +102,7 @@ export const schedule=[
   {
     "id": "05ac148d-b92d-42f1-9797-6abaa5283a5e",
     "number": 10,
+    "host": "Cory Weibye",
     "stage": "qualifier",
     "date": "2027-06-26",
     "time": "13:00",
@@ -103,6 +113,7 @@ export const schedule=[
   {
     "id": "a2f70947-743d-402b-88bf-e580dca47ab3",
     "number": 11,
+    "host": "Alan Conner",
     "stage": "qualifier",
     "date": "2027-07-10",
     "time": "13:00",
@@ -113,6 +124,7 @@ export const schedule=[
   {
     "id": "b7011dbd-16e5-41fa-8ffc-0d8390226598",
     "number": 12,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-07-24",
     "time": "13:00",
@@ -123,6 +135,7 @@ export const schedule=[
   {
     "id": "4c9c4e3b-97a9-40a7-91a0-70589a07ecfe",
     "number": 13,
+    "host": "Alan Conner",
     "stage": "qualifier",
     "date": "2027-08-14",
     "time": "13:00",
@@ -133,6 +146,7 @@ export const schedule=[
   {
     "id": "5b008a6a-c409-4ef3-8ff2-fa7720f75782",
     "number": 14,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-08-28",
     "time": "13:00",
@@ -143,6 +157,7 @@ export const schedule=[
   {
     "id": "89494d9e-5449-4218-8728-632750bf92c4",
     "number": 15,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-09-11",
     "time": "13:00",
@@ -153,6 +168,7 @@ export const schedule=[
   {
     "id": "03a9d6a7-d8ee-4f56-8c0a-a9675a579b10",
     "number": 16,
+    "host": null,
     "stage": "qualifier",
     "date": "2027-10-09",
     "time": "13:00",
@@ -163,6 +179,7 @@ export const schedule=[
   {
     "id": "8a1af0a6-d1ed-4fd2-8dc3-f2e35bd84a3a",
     "number": null,
+    "host": null,
     "stage": "finals",
     "date": "2027-12-04",
     "time": "13:00",

@@ -11,7 +11,7 @@ export function scoreboard(m,ids){
  return {legIndex:i,game:legName(i),winners:l.winners,turn:game?ids[game.leg.turn]:null,starter:game?ids[l.starter]:null,pending:l.pending??[],
   remaining:visible?.leg.remaining??null,opened:visible?.leg.opened??null,marks:visible?.leg.marks??null,points:visible?.leg.points??null,darts:game?.leg.darts??[0,0],averages:game?[avg(game,0),avg(game,1)]:null,
   winner:game?.winner!=null?ids[game.winner]:null,targets:TARGETS,lastVisit:game?.history.at(-1)?.result??null,recent:game?.history.slice(-4).map(h=>({player:ids[h.result.player],darts:h.input.darts,scored:h.result.scored,bust:h.result.bust,won:h.result.won}))??[],
-  corkOption:i===0?m.cork:i===1?ids.find(id=>id!==l.winners[0]):ids.find(id=>id!==m.cork),
+  corkOption:i===0?(m.corkRecorded?m.cork:null):i===1?ids.find(id=>id!==l.winners[0]):ids.find(id=>id!==m.cork),
   finished:!!m.result};
 }
 export function cityBoardAction(e,c,actor,onResult){
@@ -33,6 +33,7 @@ export function cityBoardAction(e,c,actor,onResult){
  const l=m.live;
  if(c.action==='start-leg'){
   check(!l.game&&l.winners.length<3&&ids.includes(c.starter),'Select the actual first thrower after corking');
+  if(l.winners.length===0){check(ids.includes(c.coinTossWinner),'Record the actual coin toss winner before starting leg one');m.cork=c.coinTossWinner;m.corkRecorded=true;}
   l.game=newGame(rulesFor(l.winners.length));l.starter=ids.indexOf(c.starter);l.game.leg.turn=l.starter;l.pending=[];return;
  }
  check(l.game,'Start the next leg first');
@@ -62,7 +63,7 @@ export function cityBoardAction(e,c,actor,onResult){
 export function correctBracket(e,target,winners,makeResult,rng){
  const b=e.bracket,old=new Map(b.matches.map(m=>[m.id,{m:structuredClone(m),ids:entrants(b,m)}]));
  const oldThird=e.third?structuredClone(e.third):null,invalidated=[];
- for(const m of b.matches){m.result=null;delete m.legs;delete m.live;delete m.board;delete m.tabletHash;delete m.calledAt;delete m.cork;}
+ for(const m of b.matches){m.result=null;delete m.legs;delete m.live;delete m.board;delete m.tabletHash;delete m.calledAt;delete m.cork;delete m.corkRecorded;}
  e.third=null;settle(b);
  for(const m of b.matches){
   const prior=old.get(m.id),ids=entrants(b,m);

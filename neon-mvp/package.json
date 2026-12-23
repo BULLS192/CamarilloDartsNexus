@@ -1,13 +1,13 @@
 {
   "name": "nexus-neon-mvp",
-  "version": "1.0.0-rc.24",
+  "version": "1.0.0-rc.25",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "node build-regional-map.mjs && node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && node -e \"const fs=require('node:fs');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css','public/maplibre.css');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js','public/maplibre-worker.js')\" && esbuild street-map.mjs --bundle --platform=browser --format=esm --outfile=public/street-map.js && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && esbuild championship-public-ui.mjs --bundle --platform=browser --format=esm --outfile=public/city-singles.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs public-events.test.mjs championship.test.mjs championship-route.test.mjs championship-live.test.mjs championship-public-route.test.mjs",
+    "build": "node build-regional-map.mjs && node -e \"require('node:fs').copyFileSync('node_modules/leaflet/dist/leaflet.css','public/leaflet.css')\" && node -e \"const fs=require('node:fs');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl.css','public/maplibre.css');fs.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js','public/maplibre-worker.js')\" && esbuild street-map.mjs --bundle --platform=browser --format=esm --outfile=public/street-map.js && esbuild client.js --bundle --platform=browser --format=esm --outfile=public/app.js && esbuild championship-public-ui.mjs --bundle --platform=browser --format=esm --outfile=public/city-singles.js && node --check server.mjs && node --test tests.mjs http-acceptance.test.mjs ui-acceptance.test.mjs public-events.test.mjs championship.test.mjs championship-route.test.mjs championship-live.test.mjs championship-public-route.test.mjs championship-update.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {

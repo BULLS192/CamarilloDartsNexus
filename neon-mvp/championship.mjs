@@ -1,10 +1,12 @@
 import {buildBracket,settle,ready,entrants,champion,placements,fixtures} from './engine.mjs';
+import {seededKnockout} from './championship-seeding.mjs';
 import {schedule} from './championship-calendar.mjs';
 import {matchList,findMatch,scoreboard,cityBoardAction,correctBracket} from './championship-live.mjs';
 const fail=m=>{throw Error(m)}, check=(v,m)=>{if(!v)fail(m)}, sum=a=>a.reduce((n,x)=>n+x,0);
 const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000;
 const playerRef=v=>typeof v==='string'&&/^nexus:[A-Za-z0-9-]{1,100}$/.test(v);
 const copy=v=>structuredClone(v);
+const defaults=s=>{for(const e of s.events)if(!Object.hasOwn(e,'host')&&['scheduled','registration'].includes(e.status))e.host=schedule.find(x=>x.id===e.id)?.host??null;return s};
 const games=['501 SIDO','Cricket','301 DIDO'];
 export const newChampionship=()=>({version:1,year:2027,policy:{fourPlace:'50-30-15-5',smallSlots:1,rounding:'championship',tiebreak:'head-to-head'},events:schedule.map(x=>({...x,status:'scheduled',entries:[],added:null,groups:[],groupMatches:[],bracket:null,third:null,awards:[],paid:{},qualified:[],tiebreaks:[],advance:null,groupCount:null,finalTrophy:0,boardCount:4,liveEdit:false,requests:[]}))});
 export function spots(n,policy){return n<4?0:n<8?policy.smallSlots:Math.min(3,Math.floor(n/8));}
@@ -24,10 +26,22 @@ export function purse(n,added,policy){
  return {fees,cut,pool,amounts,remainder};
 }
 export function qualified(s){return new Map(s.events.filter(e=>e.stage==='qualifier'&&['results','complete'].includes(e.status)).flatMap(e=>e.qualified.map(id=>[id,e.entries.find(p=>p.id===id)?.name])))}
-export function championshipFund(s){return sum(s.events.filter(e=>e.stage==='qualifier'&&e.status==='complete').map(e=>e.entries.filter(p=>p.checked&&p.paid).length*200+(e.roundingHeld??0)))}
+// A coupon is a paid $10 entry but collects no cash. Rounding belongs to the
+// championship. Treasurer receives net cash, or reimburses the director's deficit.
+// Existing cash-only events keep the same ledger balances.
+export function qualifierLedger(e,policy){
+ const paid=e.entries.filter(p=>p.checked&&p.paid),coupons=paid.filter(p=>p.paymentMethod==='coupon').length;
+ const gross=paid.length*1000,credit=coupons*1000,cash=gross-credit,nominalCut=paid.length*200;
+ const projections=e.stage==='qualifier'&&paid.length>=4&&e.added!=null?purse(paid.length,e.added,policy):null;
+ const actual=['results','complete'].includes(e.status),prizes=actual?sum(e.awards.map(a=>a.cents)):projections?.amounts?sum(projections.amounts):null;
+ const rounding=actual?e.roundingHeld??0:projections?.remainder??null;
+ const net=prizes===null||e.added==null?null:cash+e.added-prizes;
+ return {gross,cash,coupons,credit,nominalCut,prizes,rounding,net,remit:net===null?null:Math.max(0,net),reimbursement:net===null?null:Math.max(0,-net),advanced:e.directorAdvance??0,treasurySettled:!!e.treasurySettled};
+}
+export function championshipFund(s){return sum(s.events.filter(e=>e.stage==='qualifier'&&e.status==='complete').map(e=>qualifierLedger(e,s.policy).net??0))}
 export function matchView(e,m,phase){
  const ids=phase==='groups'?[m.a.id,m.b.id]:phase==='third'?m.ids:entrants(e.bracket,m);
- return {id:m.id,phase,stage:m.stage,round:m.round,group:m.group,ids,legs:m.legs??[],cork:m.cork??null,result:m.result??null,ready:phase==='bracket'?Boolean(ready(e.bracket,m)):!m.result,board:m.board??null,calledAt:m.calledAt??null,live:scoreboard(m,ids),sources:phase==='bracket'?[m.a,m.b]:null};
+ return {id:m.id,phase,stage:m.stage,round:m.round,group:m.group,ids,legs:m.legs??[],cork:m.live?m.cork??null:null,result:m.result??null,ready:phase==='bracket'?Boolean(ready(e.bracket,m)):!m.result,board:m.board??null,calledAt:m.calledAt??null,live:scoreboard(m,ids),sources:phase==='bracket'?[m.a,m.b]:phase==='third'?(e.bracket.matches.filter(x=>x.stage==='Winners'&&x.round===Math.max(...e.bracket.matches.filter(y=>y.stage==='Winners').map(y=>y.round))-1).map(x=>({kind:'loser',id:x.id}))):null};
 }
 export function groupRows(e,g){
  const rows=g.ids.map(id=>({id,name:e.entries.find(p=>p.id===id).name,played:0,wins:0,losses:0,legs:0,against:0}));
@@ -107,7 +121,7 @@ function finalizeEvent(s,e){
  e.status='results';
 }
 export function applyChampionship(previous,c,actor,rng=Math.random){
- const s=copy(previous??newChampionship());check(c&&typeof c.action==='string','Invalid command');
+ const s=defaults(copy(previous??newChampionship()));check(c&&typeof c.action==='string','Invalid command');
  const manage=Boolean(actor.director),own=actor.ref;
  if(c.action==='policy'){
   check(actor.owner,'Only the SCD owner may approve championship policy');
@@ -146,7 +160,22 @@ export function applyChampionship(previous,c,actor,rng=Math.random){
   check(c.value||!entry.paid,'Reverse payment first');entry.checked=c.value;break;
  case 'payment':
   check(!isFinal&&e.status==='registration'&&entry&&typeof c.value==='boolean'&&(!c.value||entry.checked),'Check in first; payment cannot change after launch');
-  entry.paid=c.value;break;
+  check(!c.value||!entry.paid,'Reverse existing payment first');
+  if(c.value){const method=c.method??'cash';check(['cash','coupon'].includes(method),'Choose cash or a full $10 entry coupon');entry.paid=true;entry.paymentMethod=method;if(method==='coupon'){check(typeof c.note==='string'&&c.note.trim().length>=1&&c.note.length<=200,'Record the coupon reference or note');entry.couponNote=c.note.trim();}else delete entry.couponNote;}
+  else{entry.paid=false;delete entry.paymentMethod;delete entry.couponNote;}break;
+ case 'host':
+  check(['scheduled','registration','groups','knockout','results'].includes(e.status)&&typeof c.name==='string'&&c.name.trim().length<=100&&!/[<>\p{Cc}]/u.test(c.name),'Enter a host name or leave blank before closing');
+  e.host=c.name.trim()||null;break;
+ case 'director-advance': {
+  check(e.stage==='qualifier'&&e.status==='results'&&typeof c.value==='boolean','Record director funding after finalizing qualifier results');
+  const q=qualifierLedger(e,s.policy);check(q.reimbursement>0,'No cash shortfall to cover');
+  check(c.value||!e.awards.some(a=>e.paid[a.id]),'Reverse payout records first');e.directorAdvance=c.value?q.reimbursement:0;break;
+ }
+ case 'treasury-settled': {
+  check(e.stage==='qualifier'&&['results','complete'].includes(e.status)&&typeof c.value==='boolean','Treasury settlement is available after results');
+  const q=qualifierLedger(e,s.policy);check(q.net!==null&&q.net!==0,'Nothing to remit or reimburse');check(q.reimbursement===0||q.advanced===q.reimbursement,'Confirm director-funded shortage first');check(e.awards.every(a=>a.cents===0||e.paid[a.id]),'Record all prize payouts first');
+  e.treasurySettled=c.value;break;
+ }
  case 'review-request': {
   const r=e.requests?.find(x=>x.id===c.requestId&&x.status==='pending');check(e.status==='registration'&&r,'Pending registration request not found');
   if(c.accept){
@@ -165,7 +194,7 @@ export function applyChampionship(previous,c,actor,rng=Math.random){
  case 'apply-amendment':
   check(e.liveEdit&&e.pendingAmendment&&['groups','knockout','results'].includes(e.status)&&typeof c.reason==='string'&&c.reason.trim().length>=5,'Enable live editing and record a reason');Object.assign(e,e.pendingAmendment);delete e.pendingAmendment;delete e.calendarWarning;break;
  case 'reopen-results':
-  check(e.liveEdit&&e.status==='results'&&!e.awards.some(a=>e.paid[a.id])&&typeof c.reason==='string'&&c.reason.trim().length>=5,'Reverse actual payout records before reopening results; reason required');
+  check(e.liveEdit&&e.status==='results'&&!e.treasurySettled&&!e.directorAdvance&&!e.awards.some(a=>e.paid[a.id])&&typeof c.reason==='string'&&c.reason.trim().length>=5,'Reverse actual payout records before reopening results; reason required');
   e.status='knockout';e.awards=[];e.qualified=[];e.paid={};delete e.roundingHeld;break;
  case 'correct-match': {
   check(e.liveEdit&&['groups','knockout'].includes(e.status)&&typeof c.reason==='string'&&c.reason.trim().length>=5&&c.reason.length<=500,'Enable live editing and enter a correction reason');
@@ -222,24 +251,26 @@ export function applyChampionship(previous,c,actor,rng=Math.random){
  case 'knockout': {
   check(e.status==='groups'&&e.groupMatches.every(m=>m.result),'Finish group play before creating knockout');
   const ranked=e.groups.map(g=>{const r=groupRows(e,g);check(!(r[e.advance-1]?.legs===r[e.advance]?.legs&&r[e.advance-1]?.headToHead===r[e.advance]?.headToHead&&!e.tiebreaks.some(t=>t.group===g.id)),'Record tiebreak at the advancement cutoff in '+g.id);return r.slice(0,e.advance);});
-  const ids=[];for(let i=0;i<e.advance;i++)for(const r of ranked)ids.push(r[i].id);
+  const ids=seededKnockout(ranked,e.advance);
   makeBracket(e,ids,'single');updateCorks(e,rng);break;
  }
  case 'results':
   check(e.status==='knockout','Complete knockout before recording results');finalizeEvent(s,e);break;
  case 'pay': {
   check(e.status==='results'&&e.awards.some(a=>a.id===c.ref&&a.cents>0)&&typeof c.value==='boolean','No unsettled award for this player');
-  e.paid[c.ref]=c.value;break;
+  if(e.stage==='qualifier'&&c.value){const q=qualifierLedger(e,s.policy);check(q.reimbursement===0||q.advanced===q.reimbursement,'Record director-funded cash shortfall before paying awards');}
+  check(c.value||!e.treasurySettled,'Reverse treasury settlement first');e.paid[c.ref]=c.value;break;
  }
  case 'close':
   check(e.status==='results'&&e.awards.every(a=>a.cents===0||e.paid[a.id]),'Record every payout as paid before closing');
+  if(e.stage==='qualifier'){const q=qualifierLedger(e,s.policy);check(q.reimbursement===0||q.advanced===q.reimbursement,'Record director-funded cash shortfall first');}
   e.status='complete';break;
  default: fail('Unknown championship command');
  }
  return s;
 }
 export function championshipView(s,actor){
- const state=copy(s??newChampionship()),q=qualified(state),fund=championshipFund(state);
+ const state=defaults(copy(s??newChampionship())),q=qualified(state),fund=championshipFund(state);
  const stats=new Map();for(const e of state.events){
   if(e.stage!=='qualifier')continue;
   for(const p of e.entries.filter(p=>p.checked&&['groups','knockout','results','complete'].includes(e.status))){
@@ -252,13 +283,13 @@ export function championshipView(s,actor){
  }
  return {statistics:[...stats.values()].sort((a,b)=>b.wins-a.wins||b.legsWon-a.legsWon||a.name.localeCompare(b.name)),policy:state.policy,year:state.year,qualified:[...q].map(([id,name])=>({id,name})),fund,own:actor.ref,director:actor.director,owner:actor.owner,events:state.events.map(e=>{
  const n=checked(e).length,active=['groups','knockout','results','complete'].includes(e.status),paid=e.entries.filter(p=>p.checked&&p.paid).length;
- const p=e.stage==='qualifier'&&n>=4&&e.added!==null?purse(n,e.added,state.policy):null;
+ const ledger=e.stage==='qualifier'?qualifierLedger(e,state.policy):null;const p=e.stage==='qualifier'&&n>=4&&e.added!==null?purse(n,e.added,state.policy):null;
  const matches=[...e.groupMatches.map(m=>matchView(e,m,'groups')),...(e.bracket?.matches??[]).map(m=>matchView(e,m,'bracket')),...(e.third?[matchView(e,e.third,'third')]:[])];
  return {id:e.id,number:e.number,stage:e.stage,date:e.date,time:e.time,venue:e.venue,venueId:e.venueId,promised:e.promised,status:e.status,calendarWarning:e.calendarWarning??null,pendingAmendment:actor.director?e.pendingAmendment??null:null,boardCount:e.boardCount??4,liveEdit:!!e.liveEdit,lastCorrection:actor.director?e.lastCorrection??null:null,requests:actor.director?e.requests??[]:[],registered:e.entries.length,checked:n,slots:e.stage==='qualifier'?spots(n,state.policy):null,
  entries:e.entries.map(p=>actor.director||p.id===actor.ref?{...p}:{id:p.id,name:p.name,checked:p.checked}),
  groups:e.groups.map(g=>({...g,rows:groupRows(e,g),tie:e.tiebreaks.find(t=>t.group===g.id)??null})),matches,
  advance:e.advance,groupCount:e.groupCount,champion:e.bracket?champion(e.bracket):null,qualified:e.qualified,awards:e.awards.map(a=>actor.director?{...a,paid:!!e.paid[a.id]}:a),
- ...(actor.director?{added:e.added,fees:paid*1000,cut:paid*200,payout:p,roundingHeld:e.roundingHeld??0,finalTrophy:e.finalTrophy}:{}),active};
+ ...(actor.director?{host:e.host??null,added:e.added,fees:ledger?.cash??paid*1000,cut:ledger?.nominalCut??paid*200,ledger,payout:p,roundingHeld:e.roundingHeld??0,finalTrophy:e.finalTrophy}:{}),active};
  })};
 }
 
